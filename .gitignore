@@ -35,3 +35,4 @@ dashboard/.vite/
 
 # CatBoost training logs
 catboost_info/
+dashboard/*.tsbuildinfo
