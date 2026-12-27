@@ -316,7 +316,7 @@ def shift_odds(threshold, factor):
 
 
 def sweep_thresholds(y_true, probs, amounts, odds_margin=1.0, block_grid=None, review_grid=None,
-                     cost_false_block=None, cost_review=None) -> dict:
+                     cost_false_block=None, cost_review=None, margin_points: int = 9) -> dict:
     """Thresholds that minimise cost on the given data.
 
     With ``odds_margin = k > 1`` the choice is the pair whose *worst* cost,
@@ -333,7 +333,7 @@ def sweep_thresholds(y_true, probs, amounts, odds_margin=1.0, block_grid=None, r
     def part(grid, fn):
         if odds_margin <= 1:
             return fn(grid)
-        factors = np.exp(np.linspace(-np.log(odds_margin), np.log(odds_margin), 9))
+        factors = np.exp(np.linspace(-np.log(odds_margin), np.log(odds_margin), margin_points))
         return np.max([fn(shift_odds(grid, f)) for f in factors], axis=0)
 
     # cost = [missed amount below r - review_cost * r] + [false blocks above b + review_cost * b]

@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from fraud.evaluation import psi
-from fraud.features import BINARY_FEATURES
+from fraud.models import is_binary_feature
 
 PSI_WARNING, PSI_ALERT = 0.10, 0.25
 # Operating rates may move this far (as a multiple of the expected rate) before an alert is raised.
@@ -21,10 +21,10 @@ RATE_BAND = (0.5, 2.0)
 OVERRIDE_RATE_BAND = (0.0, 0.30)
 
 
-def psi_level(value: float) -> str:
-    if value > PSI_ALERT:
+def psi_level(value: float, warning: float = PSI_WARNING, alert: float = PSI_ALERT) -> str:
+    if value > alert:
         return "alert"
-    if value >= PSI_WARNING:
+    if value >= warning:
         return "warning"
     return "ok"
 
@@ -36,12 +36,16 @@ def binary_psi(reference, current) -> float:
     return float(np.sum((q - p) * np.log(q / p)))
 
 
-def feature_psi(reference: pd.DataFrame, current: pd.DataFrame, columns) -> list[dict]:
+def feature_psi(reference: pd.DataFrame, current: pd.DataFrame, columns, warning: float = PSI_WARNING,
+                alert: float = PSI_ALERT) -> list[dict]:
     rows = []
     for column in columns:
         ref, cur = reference[column].to_numpy(dtype=np.float64), current[column].to_numpy(dtype=np.float64)
-        value = binary_psi(ref, cur) if column in BINARY_FEATURES else psi(ref, cur)
-        rows.append({"name": column, "kind": "feature", "psi": value, "level": psi_level(value)})
+        if np.isnan(ref).any() or np.isnan(cur).any():      # other datasets: missing values get their own bin
+            fill = (np.nanmin(np.r_[ref, cur]) if np.isfinite(np.r_[ref, cur]).any() else 0.0) - 1.0
+            ref, cur = np.where(np.isnan(ref), fill, ref), np.where(np.isnan(cur), fill, cur)
+        value = binary_psi(ref, cur) if is_binary_feature(column) else psi(ref, cur)
+        rows.append({"name": column, "kind": "feature", "psi": value, "level": psi_level(value, warning, alert)})
     return rows
 
 
@@ -72,25 +76,26 @@ def build_report(*, period: str, days, reference: pd.DataFrame, current: pd.Data
                  expected_review_rate: float | None = None, block_rate: float | None = None,
                  expected_block_rate: float | None = None, override_rate: float | None = None,
                  novelty: float | None = None, expected_novelty: float | None = None,
-                 model: dict | None = None) -> dict:
+                 model: dict | None = None, psi_warning: float = PSI_WARNING, psi_alert: float = PSI_ALERT,
+                 rate_band=RATE_BAND, reference_name: str = "train (days 5-7)") -> dict:
     """One drift report: a period of traffic against the training reference.
 
     ``*_scores`` map a score name (e.g. "model_score", "anomaly_score") to an array.
     """
-    psi_rows = feature_psi(reference, current, feature_columns)
+    psi_rows = feature_psi(reference, current, feature_columns, psi_warning, psi_alert)
     for name, ref in reference_scores.items():
         value = psi(ref, current_scores[name])
-        psi_rows.append({"name": name, "kind": "score", "psi": value, "level": psi_level(value)})
+        psi_rows.append({"name": name, "kind": "score", "psi": value, "level": psi_level(value, psi_warning, psi_alert)})
 
     rates = []
     if review_rate is not None:
-        rates.append(rate_check("review_rate", review_rate, expected_review_rate))
+        rates.append(rate_check("review_rate", review_rate, expected_review_rate, rate_band))
     if block_rate is not None:
-        rates.append(rate_check("block_rate", block_rate, expected_block_rate))
+        rates.append(rate_check("block_rate", block_rate, expected_block_rate, rate_band))
     if override_rate is not None:
         rates.append(rate_check("override_rate", override_rate, None, OVERRIDE_RATE_BAND, absolute=True))
     if novelty is not None:
-        rates.append(rate_check("novelty_share", novelty, expected_novelty))
+        rates.append(rate_check("novelty_share", novelty, expected_novelty, rate_band))
 
     alerts = [{"type": "psi", "name": r["name"], "level": r["level"], "value": r["psi"]}
               for r in psi_rows if r["level"] != "ok"]
@@ -98,10 +103,10 @@ def build_report(*, period: str, days, reference: pd.DataFrame, current: pd.Data
                for r in rates if r["level"] == "alert"]
     worst = "alert" if any(a["level"] == "alert" for a in alerts) else "warning" if alerts else "ok"
     return {
-        "period": period, "days": list(days), "reference": "train (days 5-7)",
+        "period": period, "days": list(days), "reference": reference_name,
         "n_rows": int(len(current)), "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "model": model, "status": worst,
-        "thresholds": {"psi_warning": PSI_WARNING, "psi_alert": PSI_ALERT, "rate_band": list(RATE_BAND),
+        "thresholds": {"psi_warning": psi_warning, "psi_alert": psi_alert, "rate_band": list(rate_band),
                        "override_rate_band": list(OVERRIDE_RATE_BAND)},
         "psi": psi_rows, "rates": rates, "alerts": alerts,
     }

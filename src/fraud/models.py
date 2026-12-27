@@ -89,17 +89,33 @@ def predict_fraud_proba(model, X) -> np.ndarray:
 # Neural network input scaling
 # ---------------------------------------------------------------------------
 
+def is_binary_feature(name: str) -> bool:
+    """PaySim's named yes/no and one-hot columns, plus the generic builder's
+    ``is_*`` and ``type_*`` columns (fraud.generic_features)."""
+    return name in BINARY_FEATURES or name.startswith(("is_", "type_"))
+
+
 class SignedLogScaler:
     """Signed log1p then standardise the continuous columns, using training
-    statistics only. Binary and one-hot columns pass through as 0/1."""
+    statistics only. Binary and one-hot columns pass through as 0/1.
+
+    Missing values (other datasets; PaySim has none) are left out of the
+    statistics and set to 0 after scaling, i.e. to the training mean.
+    """
 
     def fit(self, X: pd.DataFrame):
         self.columns_ = list(X.columns)
-        self.continuous_ = [c for c in self.columns_ if c not in BINARY_FEATURES]
-        self.binary_ = [c for c in self.columns_ if c in BINARY_FEATURES]
+        self.continuous_ = [c for c in self.columns_ if not is_binary_feature(c)]
+        self.binary_ = [c for c in self.columns_ if is_binary_feature(c)]
         logged = self._log(X)
-        self.mean_ = logged.mean(axis=0)
-        self.std_ = logged.std(axis=0)
+        if np.isnan(logged).any():
+            self.mean_ = np.nanmean(logged, axis=0)
+            self.std_ = np.nanstd(logged, axis=0)
+            self.mean_[np.isnan(self.mean_)] = 0.0
+            self.std_[np.isnan(self.std_)] = 1.0
+        else:
+            self.mean_ = logged.mean(axis=0)
+            self.std_ = logged.std(axis=0)
         self.std_[self.std_ == 0] = 1.0
         return self
 
@@ -110,7 +126,10 @@ class SignedLogScaler:
     def transform(self, X: pd.DataFrame) -> np.ndarray:
         continuous = (self._log(X) - self.mean_) / self.std_
         binary = X[self.binary_].to_numpy(dtype=np.float64)
-        return np.hstack([continuous, binary]).astype(np.float32)
+        out = np.hstack([continuous, binary])
+        if np.isnan(out).any():
+            out = np.nan_to_num(out, nan=0.0)
+        return out.astype(np.float32)
 
 
 # ---------------------------------------------------------------------------

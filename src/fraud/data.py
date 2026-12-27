@@ -1,4 +1,4 @@
-"""Loading PaySim, the dense window and the time-ordered splits."""
+"""Loading PaySim, the dense window and the time-ordered splits (days from configs/paysim.yaml)."""
 
 from collections.abc import Sequence
 
@@ -13,17 +13,16 @@ from fraud.features import (
     recipient_profile_features,
     time_features,
 )
+from fraud.pipeline.config import PERIODS, load_config
 
-TARGET = "isFraud"
+_PAYSIM = load_config("paysim")      # configs/paysim.yaml holds the days; nothing is hard-coded here
+TARGET = _PAYSIM.label_column
 
-# Days 5-16 are the only stretch with steady daily volume (see 01_data_audit).
-DENSE_DAYS = (5, 16)
-SPLITS = {
-    "train": [5, 6, 7],
-    "eval_1": [8, 9, 10],      # model selection: weights, hyperparameters, early stopping
-    "eval_2": [11, 12, 13],    # calibration and thresholds
-    "held_out": [14, 15, 16],  # touched once per final model
-}
+# Days 5-16 are the only stretch with steady daily volume (see stage 01, the data audit).
+DENSE_DAYS = tuple(_PAYSIM["audit"]["dense_days"])
+# The V1-V3 names for the four periods: train, eval_1 (model selection),
+# eval_2 (calibration and thresholds), held_out (touched once per final model).
+SPLITS = {_PAYSIM.legacy_name(p): _PAYSIM.days(p) for p in PERIODS}
 
 RAW_DTYPES = {
     "step": "int64", "type": "string", "amount": "float64",
@@ -81,9 +80,10 @@ def load_dense(feature_columns: Sequence[str], extra: Sequence[str] = ()) -> pd.
     return dense_window(load_feature_frame(needed)).copy()
 
 
-def get_days(frame: pd.DataFrame, days: Sequence[int], feature_columns: Sequence[str]):
-    subset = frame[frame["day_bucket"].isin(list(days))]
-    return subset[list(feature_columns)], subset[TARGET]
+def get_days(frame: pd.DataFrame, days: Sequence[int], feature_columns: Sequence[str],
+             day_column: str = "day_bucket", label_column: str = TARGET):
+    subset = frame[frame[day_column].isin(list(days))]
+    return subset[list(feature_columns)], subset[label_column]
 
 
 def get_split(frame: pd.DataFrame, name: str, feature_columns: Sequence[str]):

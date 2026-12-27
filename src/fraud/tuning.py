@@ -1,11 +1,16 @@
-"""Version 3 model search, using days 5-13 only.
+"""Model search: Optuna on time-ordered folds, then a refit with several seeds.
 
-How the days are used:
+Everything that was a number here (folds, seeds, trial budgets, search
+spaces, the networks' sampling shares) now comes from the dataset config,
+``configs/<dataset>.yaml``. The module-level names below are PaySim's
+values, kept so the V3 scripts in ``archive/`` still run unchanged.
+
+How the days are used (PaySim, V3):
 
 * Hyperparameters: two time-ordered folds inside days 5-10
   (train 5-7 -> validate 8-10, and train 5-8 -> validate 9-10).
-  The score of a setting is its mean PR-AUC over the two folds.
-* Final models: refitted on the chosen training window with 5 seeds.
+  The score of a setting is its mean PR-AUC over the folds.
+* Final models: refitted on the training window with 5 seeds.
 * Days 11-13: calibration, thresholds and choosing between models.
 * Days 14-16 (held-out) are never loaded here.
 """
@@ -24,45 +29,45 @@ from fraud.models import (
     predict_fraud_proba,
 )
 from fraud.nets import NeuralNetClassifier
+from fraud.pipeline.config import load_config
 
-FOLDS = [([5, 6, 7], [8, 9, 10]), ([5, 6, 7, 8], [9, 10])]
-VALIDATION_DAYS = [11, 12, 13]
-FINAL_SEEDS = [42, 1, 2, 3, 4]
-FIRST_HELD_OUT_DAY = 14
+_PAYSIM = load_config("paysim")
+_MODELS = _PAYSIM["models"]
 
-NEURAL = {"mlp", "resnet", "ft_transformer", "tabm"}
-LABELS = {
-    "logreg": "Logistic regression", "random_forest": "Random Forest", "lightgbm": "LightGBM",
-    "catboost": "CatBoost", "xgboost": "XGBoost", "mlp": "MLP", "resnet": "ResNet-MLP",
-    "ft_transformer": "FT-Transformer", "tabm": "TabM",
-}
+FOLDS = _PAYSIM.folds
+VALIDATION_DAYS = _PAYSIM.days("calibrate")
+FINAL_SEEDS = _PAYSIM.final_seeds
+FIRST_HELD_OUT_DAY = _PAYSIM.days("test")[0]
 
-# Optuna trials per family. Lower for the slow networks: on this laptop's CPU one
-# FT-Transformer epoch takes about 90 s and one TabM epoch about 3 minutes.
-# ResNet was cut from 30 to 10 trials on 5 Nov to keep model work inside its
-# time budget (it had finished 5 trials by then).
-TRIALS = {"logreg": 20, "random_forest": 30, "lightgbm": 60, "catboost": 60, "xgboost": 60,
-          "mlp": 30, "resnet": 10, "ft_transformer": 10, "tabm": 10}
+NEURAL = set(_MODELS["neural"])
+LABELS = {family: spec["label"] for family, spec in _MODELS["families"].items()}
+SPACES = {family: spec["space"] for family, spec in _MODELS["families"].items()}
+
+# Optuna trials per family. Lower for the slow networks: on the development
+# laptop's CPU one FT-Transformer epoch takes about 90 s and one TabM epoch
+# about 3 minutes. ResNet was cut from 30 to 10 trials on 5 Nov to keep model
+# work inside its time budget (it had finished 5 trials by then).
+TRIALS = {family: spec["trials"] for family, spec in _MODELS["families"].items()}
 
 # Networks train on all fraud rows plus this share of legitimate rows (CPU time).
-# Their early-stopping checks use 25% of the validation fold's legitimate rows.
-NET_LEGIT_SHARE = {"mlp": 0.2, "resnet": 0.2, "ft_transformer": 0.05, "tabm": 0.05}
-NET_VALIDATION_LEGIT_SHARE = 0.25
+# Their early-stopping checks use a share of the validation fold's legitimate rows.
+NET_LEGIT_SHARE = dict(_MODELS["net_legit_share"])
+NET_VALIDATION_LEGIT_SHARE = float(_MODELS["net_validation_legit_share"])
 
 
 def load_search_frame(features):
-    """Days 5-13 with the given features. The held-out days are dropped first."""
+    """PaySim days 5-13 with the given features. The held-out days are dropped first."""
     frame = load_dense(features)
     return frame[frame["day_bucket"] < FIRST_HELD_OUT_DAY]
 
 
-def amount_weights(X, y):
+def amount_weights(X, y, amount_column: str = "amount"):
     """Sample weights: 1 for legitimate rows; for fraud rows log(1 + amount),
     scaled so the average fraud weight is 1. A missed fraud costs its amount,
     so bigger frauds count a bit more."""
     weights = np.ones(len(y))
     is_fraud = np.asarray(y) == 1
-    log_amount = np.log1p(X["amount"].to_numpy()[is_fraud])
+    log_amount = np.log1p(X[amount_column].to_numpy()[is_fraud])
     weights[is_fraud] = log_amount / log_amount.mean()
     return weights
 
@@ -75,64 +80,33 @@ def keep_some_legit(y, share, seed):
 
 
 # ---------------------------------------------------------------------------
-# Search spaces
+# Search spaces (from the config)
 # ---------------------------------------------------------------------------
 
-def suggest_params(family: str, trial: optuna.Trial) -> dict:
-    s = trial
-    if family == "logreg":
-        return {"C": s.suggest_float("C", 1e-3, 10, log=True),
-                "fraud_weight": s.suggest_float("fraud_weight", 1, 1000, log=True)}
-    if family == "random_forest":
-        return {"n_estimators": s.suggest_int("n_estimators", 100, 300, step=50),
-                "max_depth": s.suggest_int("max_depth", 4, 16),
-                "min_samples_leaf": s.suggest_int("min_samples_leaf", 10, 500, log=True),
-                "max_features": s.suggest_float("max_features", 0.3, 1.0),
-                "fraud_weight": s.suggest_float("fraud_weight", 1, 1000, log=True)}
-    if family == "lightgbm":
-        return {"n_estimators": s.suggest_int("n_estimators", 100, 800, step=50),
-                "learning_rate": s.suggest_float("learning_rate", 0.01, 0.2, log=True),
-                "num_leaves": s.suggest_int("num_leaves", 7, 63),
-                "max_depth": s.suggest_int("max_depth", 3, 8),
-                "min_child_samples": s.suggest_int("min_child_samples", 20, 1000, log=True),
-                "subsample": s.suggest_float("subsample", 0.5, 1.0), "subsample_freq": 1,
-                "colsample_bytree": s.suggest_float("colsample_bytree", 0.5, 1.0),
-                "reg_alpha": s.suggest_float("reg_alpha", 1e-3, 10, log=True),
-                "reg_lambda": s.suggest_float("reg_lambda", 1e-3, 10, log=True),
-                "scale_pos_weight": s.suggest_float("scale_pos_weight", 1, 100, log=True)}
-    if family == "xgboost":
-        return {"n_estimators": s.suggest_int("n_estimators", 100, 800, step=50),
-                "learning_rate": s.suggest_float("learning_rate", 0.01, 0.2, log=True),
-                "max_depth": s.suggest_int("max_depth", 3, 8),
-                "min_child_weight": s.suggest_float("min_child_weight", 1, 100, log=True),
-                "subsample": s.suggest_float("subsample", 0.5, 1.0),
-                "colsample_bytree": s.suggest_float("colsample_bytree", 0.5, 1.0),
-                "reg_alpha": s.suggest_float("reg_alpha", 1e-3, 10, log=True),
-                "reg_lambda": s.suggest_float("reg_lambda", 1e-3, 10, log=True),
-                "scale_pos_weight": s.suggest_float("scale_pos_weight", 1, 100, log=True)}
-    if family == "catboost":
-        return {"iterations": s.suggest_int("iterations", 100, 600, step=50),
-                "learning_rate": s.suggest_float("learning_rate", 0.01, 0.2, log=True),
-                "depth": s.suggest_int("depth", 4, 8),
-                "l2_leaf_reg": s.suggest_float("l2_leaf_reg", 1, 30, log=True),
-                "rsm": s.suggest_float("rsm", 0.5, 1.0),
-                "scale_pos_weight": s.suggest_float("scale_pos_weight", 1, 100, log=True)}
+def suggest(trial: optuna.Trial, name: str, spec):
+    """One parameter from its config entry.
 
-    # Networks: shared training settings plus the architecture's own.
-    params = {"learning_rate": s.suggest_float("learning_rate", 3e-4, 3e-3, log=True),
-              "weight_decay": s.suggest_float("weight_decay", 1e-6, 1e-3, log=True),
-              "pos_weight": s.suggest_float("pos_weight", 1, 100, log=True),
-              "dropout": s.suggest_float("dropout", 0.0, 0.3)}
-    if family == "mlp":
-        params |= {"width": s.suggest_categorical("width", [64, 128, 256]), "n_layers": s.suggest_int("n_layers", 2, 4)}
-    elif family == "resnet":
-        params |= {"width": s.suggest_categorical("width", [64, 128, 256]), "n_blocks": s.suggest_int("n_blocks", 1, 3),
-                   "hidden_factor": s.suggest_categorical("hidden_factor", [1, 2])}
-    elif family == "ft_transformer":
-        params |= {"d_token": s.suggest_categorical("d_token", [16, 32, 64]), "n_layers": s.suggest_int("n_layers", 1, 3)}
-    elif family == "tabm":
-        params |= {"width": s.suggest_categorical("width", [64, 128, 256]), "n_blocks": s.suggest_int("n_blocks", 1, 3)}
-    return params
+    ``{float: [low, high], log: true}``, ``{int: [low, high], step: 50}``,
+    ``{choices: [...]}``, or a plain value that is fixed.
+    """
+    if not isinstance(spec, dict):
+        return spec
+    if "float" in spec:
+        low, high = spec["float"]
+        return trial.suggest_float(name, float(low), float(high), log=bool(spec.get("log", False)))
+    if "int" in spec:
+        low, high = spec["int"]
+        kwargs = {"log": True} if spec.get("log") else {"step": int(spec.get("step", 1))}
+        return trial.suggest_int(name, int(low), int(high), **kwargs)
+    if "choices" in spec:
+        return trial.suggest_categorical(name, list(spec["choices"]))
+    raise ValueError(f"Unknown search-space entry for {name!r}: {spec}")
+
+
+def suggest_params(family: str, trial: optuna.Trial, space: dict | None = None) -> dict:
+    """A full parameter set for one trial, in the config's order."""
+    space = SPACES[family] if space is None else space
+    return {name: suggest(trial, name, spec) for name, spec in space.items()}
 
 
 def build_model(family: str, params: dict, seed: int):
@@ -147,23 +121,26 @@ def build_model(family: str, params: dict, seed: int):
         return make_xgb(seed, **params)
     if family == "catboost":
         return make_catboost(seed, **params)
-    if family in NEURAL:
+    if family in NEURAL or family in ("mlp", "resnet", "ft_transformer", "tabm"):
         return NeuralNetClassifier(family, seed=seed, **params)
     raise ValueError(f"Unknown family {family!r}")
 
 
-def fit_model(family, params, seed, X, y, weights=None, X_val=None, y_val=None):
+def fit_model(family, params, seed, X, y, weights=None, X_val=None, y_val=None,
+              net_legit_share=None, net_validation_legit_share=None):
     """Fit one model. Networks see all fraud rows and a share of the legitimate
     ones; with validation data they stop early (see ``best_epoch_``)."""
     model = build_model(family, params, seed)
-    if family not in NEURAL:
+    shares = NET_LEGIT_SHARE if net_legit_share is None else net_legit_share
+    if family not in shares:
         return model.fit(X, y, sample_weight=weights)
 
-    keep = keep_some_legit(y, NET_LEGIT_SHARE[family], seed)
+    validation_share = NET_VALIDATION_LEGIT_SHARE if net_validation_legit_share is None else net_validation_legit_share
+    keep = keep_some_legit(y, shares[family], seed)
     X, y = X[keep], np.asarray(y)[keep]
     weights = None if weights is None else np.asarray(weights)[keep]
     if X_val is not None:
-        check = keep_some_legit(y_val, NET_VALIDATION_LEGIT_SHARE, seed)
+        check = keep_some_legit(y_val, validation_share, seed)
         X_val, y_val = X_val[check], np.asarray(y_val)[check]
     return model.fit(X, y, X_val, y_val, sample_weight=weights)
 
@@ -172,26 +149,33 @@ def fit_model(family, params, seed, X, y, weights=None, X_val=None, y_val=None):
 # The search itself
 # ---------------------------------------------------------------------------
 
-def run_search(family, frame, features, use_amount_weights, n_trials, storage, log=print):
-    """Optuna (TPE sampler) on the two time folds. Returns the finished study.
+def run_search(family, frame, features, use_amount_weights, n_trials, storage, log=print, *,
+               folds=None, space=None, seed=None, pruner_startup_trials=None, day_column="day_bucket",
+               label_column="isFraud", amount_column="amount", net_legit_share=None,
+               net_validation_legit_share=None):
+    """Optuna (TPE sampler) on the time folds. Returns the finished study.
 
     A trial that is clearly worse than the median after the first fold is
-    stopped early (Optuna's MedianPruner) to save time.
+    stopped early (Optuna's MedianPruner) to save time. Defaults are PaySim's.
     """
-    folds = []
-    for train_days, val_days in FOLDS:
-        X, y = get_days(frame, train_days, features)
-        X_val, y_val = get_days(frame, val_days, features)
-        weights = amount_weights(X, y) if use_amount_weights else None
-        folds.append((X, y, weights, X_val, y_val))
+    folds = FOLDS if folds is None else folds
+    seed = _PAYSIM.search_seed if seed is None else seed
+    startup = _MODELS["pruner_startup_trials"] if pruner_startup_trials is None else pruner_startup_trials
+    shares = NET_LEGIT_SHARE if net_legit_share is None else net_legit_share
+    prepared = []
+    for train_days, val_days in folds:
+        X, y = get_days(frame, train_days, features, day_column, label_column)
+        X_val, y_val = get_days(frame, val_days, features, day_column, label_column)
+        weights = amount_weights(X, y, amount_column) if use_amount_weights else None
+        prepared.append((X, y, weights, X_val, y_val))
 
     def objective(trial):
-        params = suggest_params(family, trial)
+        params = suggest_params(family, trial, space)
         scores, epochs = [], []
-        for i, (X, y, weights, X_val, y_val) in enumerate(folds):
-            model = fit_model(family, params, 42, X, y, weights, X_val, y_val)
+        for i, (X, y, weights, X_val, y_val) in enumerate(prepared):
+            model = fit_model(family, params, seed, X, y, weights, X_val, y_val, shares, net_validation_legit_share)
             scores.append(pr_auc(y_val, predict_fraud_proba(model, X_val)))
-            if family in NEURAL:
+            if family in shares:
                 epochs.append(model.best_epoch_)
             trial.report(float(np.mean(scores)), i)
             if trial.should_prune():
@@ -204,8 +188,8 @@ def run_search(family, frame, features, use_amount_weights, n_trials, storage, l
 
     study = optuna.create_study(
         study_name=family, storage=storage, load_if_exists=True, direction="maximize",
-        sampler=optuna.samplers.TPESampler(seed=42),
-        pruner=optuna.pruners.MedianPruner(n_startup_trials=5),
+        sampler=optuna.samplers.TPESampler(seed=seed),
+        pruner=optuna.pruners.MedianPruner(n_startup_trials=startup),
     )
     remaining = n_trials - len([t for t in study.trials if t.state.is_finished()])
     if remaining > 0:
@@ -213,11 +197,11 @@ def run_search(family, frame, features, use_amount_weights, n_trials, storage, l
     return study
 
 
-def final_params(family, study) -> dict:
+def final_params(family, study, space=None, neural=None) -> dict:
     """The best trial's settings, ready for the final refit. Networks are
-    refitted for the average of their best epochs on the two folds."""
+    refitted for the average of their best epochs on the folds."""
     best = study.best_trial
-    params = suggest_params(family, optuna.trial.FixedTrial(best.params))
-    if family in NEURAL:
+    params = suggest_params(family, optuna.trial.FixedTrial(best.params), space)
+    if family in (NEURAL if neural is None else neural):
         params["epochs"] = max(1, int(round(np.mean(best.user_attrs["best_epochs"]))))
     return params

@@ -22,6 +22,8 @@ RUN pip install ".[postgres]"
 # replay data, precomputed simulator scores, drift reports and result files.
 COPY alembic.ini ./
 COPY migrations ./migrations
+# The dataset configs: fraud.data reads PaySim's split and costs from configs/paysim.yaml.
+COPY configs ./configs
 COPY models/registry ./models/registry
 COPY api ./api
 COPY results ./results

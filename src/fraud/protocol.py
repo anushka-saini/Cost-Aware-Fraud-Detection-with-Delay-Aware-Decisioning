@@ -27,14 +27,22 @@ from fraud.evaluation import (
     threshold_robustness,
 )
 from fraud.models import MLPClassifier, make_lgbm, make_logreg, make_rf, predict_fraud_proba
+from fraud.pipeline.config import load_config
 
-SELECTION_SEEDS = [42, 1, 2]
-FINAL_SEEDS = [42, 1, 2, 3, 4]
-THRESHOLD_ODDS_MARGIN = 2.0      # thresholds must be safe if calibrated odds are off by up to 2x
-ROBUSTNESS_DELTAS = (0.02, 0.05)
-BLIND_SPOT_SCORE = 0.001         # "blind spot": real fraud given a raw score below 0.1%
+# PaySim's values (configs/paysim.yaml). Functions below take them as
+# arguments, so other datasets pass their own.
+_PAYSIM = load_config("paysim")
+_DECISIONS = _PAYSIM["decisions"]
+SELECTION_SEEDS = _PAYSIM.selection_seeds
+FINAL_SEEDS = _PAYSIM.final_seeds
+THRESHOLD_ODDS_MARGIN = float(_DECISIONS["odds_margin"])   # thresholds must be safe if calibrated odds are off by up to 2x
+MARGIN_POINTS = int(_DECISIONS["margin_points"])
+ROBUSTNESS_DELTAS = tuple(_DECISIONS["robustness_deltas"])
+ROBUSTNESS_ODDS_FACTORS = tuple(_DECISIONS["robustness_odds_factors"])
+THRESHOLD_GRID = dict(_DECISIONS["threshold_grid"])
+BLIND_SPOT_SCORE = float(_DECISIONS["blind_spot_score"])   # "blind spot": real fraud given a raw score below 0.1%
 # Quartiles of all PaySim fraud amounts (02_modeling.ipynb), kept fixed so tables stay comparable.
-AMOUNT_BINS = [0, 127091, 441423, 1517771, 10_000_001]
+AMOUNT_BINS = list(_DECISIONS["amount_bins"])
 
 
 @dataclass
@@ -70,7 +78,7 @@ def fit_model(family: Family, weight, seed, train, validation):
 # Step 2 helpers: calibration and thresholds, both on eval_2
 # ---------------------------------------------------------------------------
 
-def choose_calibration(scores, y, days) -> dict:
+def choose_calibration(scores, y, days, methods=("isotonic", "platt"), check_days=None) -> dict:
     """Isotonic unless it generalises worse than Platt.
 
     Both are fitted on all but the last day of the period and checked on the
@@ -78,24 +86,29 @@ def choose_calibration(scores, y, days) -> dict:
     winner is then refitted on the whole period.
     """
     scores, y, days = np.asarray(scores), np.asarray(y), np.asarray(days)
-    check = days == days.max()          # the last day of the period checks what the earlier days fitted
+    # The check days test what the other days fitted (PaySim: the period's last day).
+    check = days == days.max() if check_days is None else np.isin(days, check_days)
     fit = ~check
     check_metrics = {"none": calibration_metrics(y[check], scores[check])}
-    for method in ("isotonic", "platt"):
+    for method in methods:
         calibrator = fit_calibrator(scores[fit], y[fit], method)
         check_metrics[method] = calibration_metrics(y[check], calibrator.transform(scores[check]))
-    method = "isotonic" if check_metrics["isotonic"]["brier"] <= check_metrics["platt"]["brier"] else "platt"
+    # The first method wins ties (isotonic for PaySim).
+    method = min(methods, key=lambda m: check_metrics[m]["brier"])
     return {"method": method, "calibrator": fit_calibrator(scores, y, method),
-            "day13_check": check_metrics}
+            "check_day_metrics": check_metrics}
 
 
-def _threshold_grid(probs):
+def _threshold_grid(probs, grid=None):
     from fraud.evaluation import candidate_thresholds
-    return np.unique(np.r_[candidate_thresholds(probs, 2000), np.round(np.linspace(0, 1, 201), 4),
-                           np.geomspace(1e-7, 1, 141)])
+    g = THRESHOLD_GRID if grid is None else grid
+    return np.unique(np.r_[candidate_thresholds(probs, int(g["quantile_candidates"])),
+                           np.round(np.linspace(0, 1, int(g["linear_points"])), int(g["linear_decimals"])),
+                           np.geomspace(float(g["log_low"]), 1, int(g["log_points"]))])
 
 
-def choose_thresholds(y, probs, amounts) -> dict:
+def choose_thresholds(y, probs, amounts, odds_margin=None, robustness_deltas=None, grid=None,
+                      margin_points=None, odds_factors=None) -> dict:
     """Cost-minimising thresholds on eval_2.
 
     ``robust`` is the deployed rule: the pair with the lowest worst-case cost
@@ -103,25 +116,39 @@ def choose_thresholds(y, probs, amounts) -> dict:
     way, i.e. a plateau rather than a cliff edge.
     ``plain`` is the unconstrained minimum, reported for comparison only.
     """
-    grid = _threshold_grid(probs)
+    odds_margin = THRESHOLD_ODDS_MARGIN if odds_margin is None else odds_margin
+    deltas = ROBUSTNESS_DELTAS if robustness_deltas is None else robustness_deltas
+    points = MARGIN_POINTS if margin_points is None else margin_points
+    factors = ROBUSTNESS_ODDS_FACTORS if odds_factors is None else odds_factors
+    grid = _threshold_grid(probs, grid)
     out = {}
-    for name, margin in (("robust", THRESHOLD_ODDS_MARGIN), ("plain", 1.0)):
-        choice = sweep_thresholds(y, probs, amounts, odds_margin=margin, review_grid=grid, block_grid=grid)
+    for name, margin in (("robust", odds_margin), ("plain", 1.0)):
+        choice = sweep_thresholds(y, probs, amounts, odds_margin=margin, review_grid=grid, block_grid=grid,
+                                  margin_points=points)
         report = cost_report(y, probs, amounts, choice["t_review"], choice["t_block"])
         out[name] = {**report, "odds_margin": margin, "worst_case_cost_within_margin": choice["objective"],
                      "robustness": threshold_robustness(y, probs, amounts, choice["t_review"], choice["t_block"],
-                                                        ROBUSTNESS_DELTAS)}
+                                                        deltas, factors)}
     return out
 
 
-def calibrate_and_threshold(scores_eval2, y_eval2, amounts_eval2, days_eval2) -> dict:
-    calibration = choose_calibration(scores_eval2, y_eval2, days_eval2)
+def decision_settings(config) -> dict:
+    """The keyword arguments of choose_thresholds / calibrate_and_threshold for a dataset config."""
+    d = config["decisions"]
+    return {"odds_margin": float(d["odds_margin"]), "robustness_deltas": tuple(d["robustness_deltas"]),
+            "grid": dict(d["threshold_grid"]), "margin_points": int(d["margin_points"]),
+            "odds_factors": tuple(d["robustness_odds_factors"])}
+
+
+def calibrate_and_threshold(scores_eval2, y_eval2, amounts_eval2, days_eval2, methods=("isotonic", "platt"),
+                            check_days=None, **threshold_settings) -> dict:
+    calibration = choose_calibration(scores_eval2, y_eval2, days_eval2, methods, check_days)
     probs = calibration["calibrator"].transform(scores_eval2)
     return {
         "calibrator": calibration["calibrator"],
-        "calibration": {"method": calibration["method"], "day13_check": calibration["day13_check"],
+        "calibration": {"method": calibration["method"], "check_day_metrics": calibration["check_day_metrics"],
                         "eval_2_after": calibration_metrics(y_eval2, probs)},
-        "thresholds_eval_2": choose_thresholds(y_eval2, probs, amounts_eval2),
+        "thresholds_eval_2": choose_thresholds(y_eval2, probs, amounts_eval2, **threshold_settings),
         "eval_2_pr_auc": pr_auc(y_eval2, scores_eval2),
     }
 

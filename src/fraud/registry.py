@@ -4,7 +4,9 @@ A bundle is everything needed to serve or re-evaluate a model: the fitted
 model, the exact feature list, the calibrator, the thresholds, the metrics it
 was promoted on and where it came from. Stored as
 ``<model_dir>/registry/<name>/<version>/bundle.joblib`` with a readable
-``meta.json`` next to it.
+``meta.json`` next to it. Models for a dataset other than PaySim live one
+level down, ``<name>/<dataset>/<version>``; PaySim's V1-V3 bundles stay at
+``<name>/<version>``, where the API has always loaded them.
 """
 
 import json
@@ -37,23 +39,36 @@ def library_versions() -> dict:
     return {"sklearn": sklearn.__version__, "lightgbm": lightgbm.__version__, "torch": package_version("torch")}
 
 
-def list_versions(name: str) -> list[str]:
-    root = _registry_root() / name
+def _model_root(name: str, dataset: str | None = None) -> Path:
+    return _registry_root() / name if dataset is None else _registry_root() / name / dataset
+
+
+def list_versions(name: str, dataset: str | None = None) -> list[str]:
+    root = _model_root(name, dataset)
     if not root.is_dir():
         return []
     return sorted((p.name for p in root.iterdir() if (p / "bundle.joblib").is_file()),
                   key=lambda v: int(v.lstrip("v")))
 
 
+def list_datasets(name: str) -> list[str]:
+    """Datasets with their own models under ``name`` (PaySim's are at the top level)."""
+    root = _registry_root() / name
+    if not root.is_dir():
+        return []
+    return sorted(p.name for p in root.iterdir() if p.is_dir() and not (p / "bundle.joblib").is_file()
+                  and any((q / "bundle.joblib").is_file() for q in p.iterdir() if q.is_dir()))
+
+
 def save_bundle(name: str, *, model, feature_columns, calibrator=None, thresholds=None, metrics=None,
-                train_days=None, protocol=None, extra=None) -> Path:
-    """Write a new version of ``name`` and return its directory."""
-    versions = list_versions(name)
+                train_days=None, protocol=None, extra=None, dataset: str | None = None) -> Path:
+    """Write a new version of ``name`` (for ``dataset``) and return its directory."""
+    versions = list_versions(name, dataset)
     version = f"v{int(versions[-1].lstrip('v')) + 1 if versions else 1}"
-    target = _registry_root() / name / version
+    target = _model_root(name, dataset) / version
     target.mkdir(parents=True, exist_ok=False)
     meta = {
-        "name": name, "version": version,
+        "name": name, "version": version, **({"dataset": dataset} if dataset else {}),
         "model_class": type(model).__name__,
         "feature_columns": list(feature_columns),
         "calibration": getattr(calibrator, "method", None),
@@ -70,12 +85,13 @@ def save_bundle(name: str, *, model, feature_columns, calibrator=None, threshold
     return target
 
 
-def load_bundle(name: str, version: str | None = None) -> dict:
+def load_bundle(name: str, version: str | None = None, dataset: str | None = None) -> dict:
     """Load a version of ``name`` (the latest when ``version`` is None)."""
-    versions = list_versions(name)
+    versions = list_versions(name, dataset)
+    where = name if dataset is None else f"{name}/{dataset}"
     if not versions:
-        raise FileNotFoundError(f"No registered model named {name!r} under {_registry_root()}")
+        raise FileNotFoundError(f"No registered model named {where!r} under {_registry_root()}")
     version = version or versions[-1]
     if version not in versions:
-        raise FileNotFoundError(f"{name} has no version {version}; available: {versions}")
-    return joblib.load(_registry_root() / name / version / "bundle.joblib")
+        raise FileNotFoundError(f"{where} has no version {version}; available: {versions}")
+    return joblib.load(_model_root(name, dataset) / version / "bundle.joblib")

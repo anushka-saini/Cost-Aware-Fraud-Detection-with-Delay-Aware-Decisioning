@@ -29,20 +29,32 @@ def _jsonable(value):
     return value
 
 
-def metrics_path() -> Path:
-    return get_settings().results / "metrics.json"
+def metrics_path(dataset: str | None = None) -> Path:
+    """``results/metrics.json`` (the V1-V3 PaySim record) or ``results/<dataset>/metrics.json``.
+
+    The pipeline's per-dataset files move with ``FRAUD_OUTPUT_ROOT`` (tests
+    run the whole pipeline in a temporary folder); the V1-V3 record never does.
+    """
+    if dataset is None:
+        return get_settings().results / "metrics.json"
+    from fraud.pipeline.config import output_root
+    return output_root() / "results" / dataset / "metrics.json"
 
 
-def load_metrics() -> dict:
-    path = metrics_path()
+def load_metrics(dataset: str | None = None) -> dict:
+    path = metrics_path(dataset)
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
-def record(section: str, payload: dict, source: str) -> dict:
-    """Replace ``section`` in metrics.json with ``payload`` and note its source."""
-    path = metrics_path()
+def record(section: str, payload: dict, source: str, dataset: str | None = None) -> dict:
+    """Replace ``section`` in the metrics file with ``payload`` and note its source.
+
+    Without ``dataset`` this is the V1-V3 record, results/metrics.json. The
+    pipeline always passes a dataset, so it never writes that file.
+    """
+    path = metrics_path(dataset)
     path.parent.mkdir(parents=True, exist_ok=True)
-    metrics = load_metrics()
+    metrics = load_metrics(dataset)
     metrics[section] = {
         "_source": source,
         "_generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
