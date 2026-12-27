@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fraud"
 version = "0.2.0"
-description = "Cost-aware fraud detection: shared feature, model and evaluation code for the notebooks, scripts and API"
+description = "Cost-aware fraud decision toolkit: a ten-stage analysis pipeline for any transaction dataset, plus the scoring API"
 requires-python = ">=3.12"
 dependencies = [
     "numpy==2.5.3",
@@ -25,20 +25,30 @@ dependencies = [
     "alembic==1.19.2",
     "PyJWT==2.15.1",
     "websockets==16.1.1",
+    "PyYAML==6.0.3",
 ]
+
+[project.scripts]
+fraud = "fraud.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest==9.1.1", "pytest-cov", "ruff==0.16.10", "httpx==0.28.1"]
 # Only for the V3 model search (scripts/v3_phase1.py), not for serving.
 research = ["optuna==5.0.0", "xgboost==3.4.1", "catboost==1.2.10", "tabm==0.0.3"]
 postgres = ["psycopg[binary]>=3.2"]
+# Charts in the stage reports (reports/<dataset>/figures). Without it the reports have tables only.
+pipeline = ["matplotlib==3.11.1"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["data: needs the PaySim data files on disk (skipped when they are missing)"]
+markers = [
+    "data: needs the PaySim data files on disk (skipped when they are missing)",
+    "reproduction: the full V3 reproduction gate (about 45 minutes on 12 cores; run with pytest -m reproduction)",
+]
+addopts = "-m 'not reproduction'"
 
 [tool.ruff]
 line-length = 130
@@ -51,3 +61,6 @@ ignore = ["B008"]   # FastAPI's Depends() in argument defaults is the framework 
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/*" = ["E501"]
+# Stage reports and the CLI build long Markdown strings.
+"src/fraud/stages/*" = ["E501"]
+"src/fraud/cli.py" = ["E501"]
