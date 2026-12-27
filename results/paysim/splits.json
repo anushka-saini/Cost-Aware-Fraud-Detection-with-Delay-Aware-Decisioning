@@ -1,0 +1,130 @@
+{
+  "dataset": "paysim",
+  "frozen_at": "2026-12-27T15:23:13+00:00",
+  "git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+  "protocol_hash": "eb07d987c4d3e073",
+  "protocol": {
+    "periods": {
+      "train": [
+        5,
+        6,
+        7
+      ],
+      "tune": [
+        8,
+        9,
+        10
+      ],
+      "calibrate": [
+        11,
+        12,
+        13
+      ],
+      "test": [
+        14,
+        15,
+        16
+      ]
+    },
+    "folds": [
+      {
+        "train": [
+          5,
+          6,
+          7
+        ],
+        "validate": [
+          8,
+          9,
+          10
+        ]
+      },
+      {
+        "train": [
+          5,
+          6,
+          7,
+          8
+        ],
+        "validate": [
+          9,
+          10
+        ]
+      }
+    ],
+    "check_day": 13,
+    "check_days": null,
+    "costs": {
+      "missed_fraud": "amount",
+      "false_block": 5.0,
+      "review": 1.0
+    },
+    "final_test": {
+      "challenger": "lightgbm",
+      "incumbent": "v2_deployed",
+      "rule": "V3 replaces V2 only if its days 14-16 PR-AUC is significantly higher (paired bootstrap, 95%) AND its cost at the approved thresholds is not significantly higher than V2's at its deployed thresholds. Otherwise V2 stays deployed.",
+      "conditions": [
+        {
+          "metric": "pr_auc",
+          "versus": "incumbent",
+          "require": "significantly_higher"
+        },
+        {
+          "metric": "cost",
+          "versus": "incumbent",
+          "require": "not_significantly_higher"
+        }
+      ]
+    }
+  },
+  "counts": [
+    {
+      "period": "train",
+      "legacy_name": "train",
+      "days": [
+        5,
+        6,
+        7
+      ],
+      "n_rows": 1311225,
+      "n_fraud": 778,
+      "fraud_rate": 0.000593338290529848
+    },
+    {
+      "period": "tune",
+      "legacy_name": "eval_1",
+      "days": [
+        8,
+        9,
+        10
+      ],
+      "n_rows": 1228723,
+      "n_fraud": 799,
+      "fraud_rate": 0.0006502686122095867
+    },
+    {
+      "period": "calibrate",
+      "legacy_name": "eval_2",
+      "days": [
+        11,
+        12,
+        13
+      ],
+      "n_rows": 1176235,
+      "n_fraud": 786,
+      "fraud_rate": 0.0006682338138212177
+    },
+    {
+      "period": "test",
+      "legacy_name": "held_out",
+      "days": [
+        14,
+        15,
+        16
+      ],
+      "n_rows": 1202642,
+      "n_fraud": 822,
+      "fraud_rate": 0.0006834951714641597
+    }
+  ]
+}

@@ -200,7 +200,8 @@ Go to **Live feed** and press **Start**. Transactions sent to review appear in t
 ### Tests
 
 ```bash
-pytest                    # 98 tests; those needing the PaySim data skip themselves if it is absent
+pytest                    # 116 tests; those needing the PaySim data skip themselves if it is absent
+pytest -m reproduction    # the V3 reproduction gate (about 45 minutes)
 ruff check src scripts tests app.py
 python scripts/smoke_test.py      # starts a real server and walks the demo path
 ```
@@ -253,6 +254,33 @@ V3 has no anomaly detector in its scoring path, so `anomaly_score` is `null` in 
 curl -X POST http://127.0.0.1:8000/score/raw -H "Content-Type: application/json" -d "{\"step\": 340, \"type\": \"TRANSFER\", \"amount\": 250000, \"nameOrig\": \"C1\", \"nameDest\": \"C2\", \"oldbalanceOrg\": 250000, \"newbalanceOrig\": 0, \"oldbalanceDest\": 0, \"newbalanceDest\": 0}"
 ```
 
+## The analysis pipeline (any dataset)
+
+The analysis runs as ten stages, each answering one question and writing its numbers to `results/<dataset>/metrics.json` and its report to `reports/<dataset>/NN_<stage>.md`. All settings live in `configs/<dataset>.yaml` (split, folds, costs, search spaces, final-test rule).
+
+| stage | question |
+|---|---|
+| 01 audit | What is in the data, what is broken, which period is usable? |
+| 02 splits | Which days train, tune, calibrate and test? (frozen once approved) |
+| 03 features | What inputs, built only from the past? (a prefix rebuild proves it) |
+| 04 baselines | What do hand-written rules and trivial policies achieve? |
+| 05 models | Which model families, tuned fairly on the same folds? |
+| 06 decisions | Calibration and REVIEW/BLOCK thresholds, chosen without the test period |
+| 07 final test | Run once, under a rule written before it |
+| 08 robustness | Drift, stress, which inputs matter, label delay |
+| 09 explain | What the model relies on and where it fails |
+| 10 package | Model bundle and model card |
+
+```bash
+fraud list                                  # datasets and their mode
+fraud run --dataset paysim --all            # every stage; unchanged stages are skipped
+fraud run --dataset paysim --stage 05       # one stage (--force to rerun)
+fraud report --dataset paysim               # reports/paysim/REPORT.md from the ten stage reports
+fraud reproduce --dataset paysim            # the V3 reproduction gate (about 45 minutes on 12 cores)
+```
+
+Datasets plug in through adapters (`src/fraud/adapters/`) that map them to one schema (time, amount, label, and optionally type, sender, recipient, balances). Features that need a missing column switch themselves off. **PaySim is frozen**: its config runs in `mode: frozen`, so stages 05–07 load V3's saved models and check every recorded V3 number to within 1e-6 instead of training anything (`reports/paysim/REPRODUCTION.md`). New datasets (`configs/ieee_cis.yaml`, `configs/sparkov.yaml`) run in research mode; their protocol is marked `protocol_status: proposed` and stage 02 will not freeze it until it is approved after the audit. If a dataset's files are missing, the command prints the exact download command.
+
 ## Reproducing the results
 
 The PaySim data is too large for the repository. Download it from Kaggle to `data/raw/transaction_data.csv`. The scripts build the features from that file when no cached feature table exists. The model comparison also needs the research extras (Optuna, XGBoost, CatBoost, TabM). Then, for V3:
@@ -285,7 +313,11 @@ The V2 study's scripts (`run_protocol.py`, `phase4_autoencoder.py`, `phase5_roll
 ## What's in the repo
 
 ```
+├── configs/                   One YAML per dataset: split, costs, search spaces, final-test rule
 ├── src/fraud/                 Shared package
+│   ├── cli.py, stages/        The `fraud` command and the ten stages
+│   ├── pipeline/, adapters/   Stage plumbing (config, reproduction checks); dataset adapters
+│   ├── generic_features.py    Past-only card/merchant history features for any dataset
 │   ├── features.py            Feature engineering: one batch path, one online path, same formulas
 │   ├── protocol.py            The evaluation protocol and the threshold rule
 │   ├── evaluation.py          PR-AUC, bootstrap, paired tests, Holm correction, cost model
@@ -294,18 +326,19 @@ The V2 study's scripts (`run_protocol.py`, `phase4_autoencoder.py`, `phase5_roll
 │   ├── serving.py             Scorer: features → models → calibrator → tier → explanation
 │   ├── monitoring.py, labels.py, registry.py, reporting.py
 │   └── service/               FastAPI app: routes, database, auth, live feed
-├── scripts/                   Every experiment and result is produced by a script here
-├── tests/                     98 tests, including train/serve parity
+├── scripts/                   The V1–V3 scripts that wrote the frozen record (see scripts/README.md)
+├── tests/                     116 tests, including train/serve parity and the V3 reproduction gate
 ├── dashboard/                 React + TypeScript + Tailwind operations dashboard
-├── results/                   metrics.json and a summary per experiment (V3 in results/v3/)
+├── results/                   metrics.json (the frozen V1–V3 record); results/<dataset>/ from the pipeline
+├── reports/<dataset>/         Stage reports, REPORT.md, MODEL_CARD.md (V1 reports in reports/archive_v1/)
 ├── models/registry/           The registered model bundles the service loads (v2, v3, novelty detector)
 ├── migrations/                Alembic database migrations
-├── notebooks/                 The original analysis (01–07), kept as a record
+├── notebooks/archive_v1/      The original analysis (01–07), kept as a record
 ├── docs/                      Screenshots, the demo script and the deployment guide
 └── app.py                     Streamlit backup demo
 ```
 
-Superseded material is kept and marked: notebooks 03, 05 and 07 carry a banner, V2's monitoring reports are in `results/monitoring/v2_superseded/`, and the V2 study has its own tab in the Model lab.
+Superseded material is kept and marked: every V1 notebook carries an archive banner, V2's monitoring reports are in `results/monitoring/v2_superseded/`, and the V2 study has its own tab in the Model lab.
 
 ## How this was built
 
@@ -316,4 +349,4 @@ Built with Python, pandas, scikit-learn, LightGBM, CatBoost, XGBoost, PyTorch, O
 ## Data credits
 
 - PaySim: Lopez-Rojas, Elmir and Axelsson, *PaySim: A financial mobile money simulator for fraud detection* (2016).
-- Credit card fraud dataset (used in notebook 06): Machine Learning Group, Université Libre de Bruxelles.
+- Credit card fraud dataset (used in notebook 06, `notebooks/archive_v1/`): Machine Learning Group, Université Libre de Bruxelles.
