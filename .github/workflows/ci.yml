@@ -20,7 +20,8 @@ jobs:
           python -m pip install --upgrade pip
           # CPU-only PyTorch: the default wheel pulls in several GB of CUDA libraries.
           pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev]"
+          # research: Optuna for the synthetic end-to-end pipeline test.
+          pip install -e ".[dev,research]"
 
       - name: Lint
         run: ruff check src scripts tests api/main.py migrations/env.py
