@@ -1,0 +1,144 @@
+# Sparkov simulated card transactions (optional third dataset).
+#
+# Research mode. Like ieee_cis.yaml, the protocol is a PROPOSAL until it is
+# approved after the stage 01 audit. Day 0 is 1 January 2019; the data is
+# documented to run to 31 December 2020.
+
+name: sparkov
+title: Sparkov simulated card transactions
+mode: research
+protocol_status: proposed
+
+data:
+  adapter: sparkov
+  raw: [data/raw/sparkov/fraudTrain.csv, data/raw/sparkov/fraudTest.csv]
+  features: data/processed/sparkov_features.parquet
+  source: "Kaggle: kartik2112/fraud-detection"
+  licence: "CC0, simulated data"
+
+columns: {day: day, label: label, amount: amount}
+
+audit:
+  dense_share_of_median: 0.5
+
+# PROPOSED: 2019 trains; Jan-Mar 2020 tunes; Apr-Jun 2020 calibrates; Jul-Dec 2020 is the test.
+periods:
+  train: {range: [0, 364]}
+  tune: {range: [365, 455]}
+  calibrate: {range: [456, 546]}
+  test: {range: [547, 730]}
+folds:
+  - {train: {range: [0, 364]}, validate: {range: [365, 455]}}
+  - {train: {range: [0, 409]}, validate: {range: [410, 455]}}
+check_days: {range: [517, 546]}
+
+costs: {missed_fraud: amount, false_block: 5.0, review: 1.0}
+seeds: {selection: [42, 1, 2], final: [42, 1, 2, 3, 4], search: 42}
+statistics: {n_bootstrap: 200, bootstrap_seed: 42, significance: 0.05, multiple_testing: holm}
+
+features:
+  builder: generic
+  encode_fit_period: train
+  time_of_day: true
+  type_one_hot: true            # merchant category
+  history:
+    sender: {windows_hours: [1, 24, 168]}       # the card
+    recipient: {windows_hours: [24, 168]}       # the merchant
+  pair_novelty: true            # first time this card pays this merchant
+  passthrough_numeric: [customer_age_years, distance_to_merchant_km, city_pop]
+  passthrough_categorical: [gender, state]
+  leakage: {prefix_rows: 300000, single_feature_alert: 0.95}
+
+rules:
+  design_periods: [train, tune]
+  definitions:
+    - key: new_merchant_large
+      label: "Large amount at a new merchant"
+      description: "the card's first payment to this merchant, at or above the cut-off"
+      when: "(is_sender_new_recipient == 1) & (amount >= {cut_off})"
+      cut_off_search: {among: "is_sender_new_recipient == 1", column: amount, percentiles: [0, 100], decimals: 2,
+                       tier: REVIEW, objective: self}
+  extra_columns: [is_sender_new_recipient]
+
+models:
+  reference: lightgbm
+  baseline: logreg
+  not_eligible: []
+  stacking: {members: [lightgbm, catboost, xgboost], plus_best_of: [mlp]}
+  neural: [mlp]
+  net_legit_share: {mlp: 0.1}
+  net_validation_legit_share: 0.25
+  pruner_startup_trials: 5
+  run: [logreg, random_forest, lightgbm, catboost, xgboost, mlp]
+  families:
+    logreg: {label: Logistic regression, trials: 15, space: {C: {float: [0.001, 10], log: true}, fraud_weight: {float: [1, 300], log: true}}}
+    random_forest:
+      label: Random Forest
+      trials: 15
+      space: {n_estimators: {int: [100, 300], step: 50}, max_depth: {int: [6, 20]}, min_samples_leaf: {int: [5, 200], log: true},
+              max_features: {float: [0.2, 0.8]}, fraud_weight: {float: [1, 300], log: true}, n_jobs: -1}
+    lightgbm:
+      label: LightGBM
+      trials: 40
+      space: {n_estimators: {int: [200, 1200], step: 100}, learning_rate: {float: [0.01, 0.2], log: true},
+              num_leaves: {int: [15, 127]}, max_depth: {int: [4, 10]}, min_child_samples: {int: [20, 500], log: true},
+              subsample: {float: [0.5, 1.0]}, subsample_freq: 1, colsample_bytree: {float: [0.4, 1.0]},
+              reg_alpha: {float: [0.001, 10], log: true}, reg_lambda: {float: [0.001, 10], log: true},
+              scale_pos_weight: {float: [1, 50], log: true}}
+    catboost:
+      label: CatBoost
+      trials: 25
+      space: {iterations: {int: [200, 1000], step: 100}, learning_rate: {float: [0.02, 0.2], log: true}, depth: {int: [4, 8]},
+              l2_leaf_reg: {float: [1, 30], log: true}, rsm: {float: [0.4, 1.0]}, scale_pos_weight: {float: [1, 50], log: true}}
+    xgboost:
+      label: XGBoost
+      trials: 40
+      space: {n_estimators: {int: [200, 1200], step: 100}, learning_rate: {float: [0.01, 0.2], log: true}, max_depth: {int: [4, 10]},
+              min_child_weight: {float: [1, 100], log: true}, subsample: {float: [0.5, 1.0]}, colsample_bytree: {float: [0.4, 1.0]},
+              reg_alpha: {float: [0.001, 10], log: true}, reg_lambda: {float: [0.001, 10], log: true},
+              scale_pos_weight: {float: [1, 50], log: true}}
+    mlp:
+      label: MLP
+      trials: 12
+      space: {learning_rate: {float: [0.0003, 0.003], log: true}, weight_decay: {float: [0.000001, 0.001], log: true},
+              pos_weight: {float: [1, 50], log: true}, dropout: {float: [0.0, 0.3]}, width: {choices: [64, 128, 256]},
+              n_layers: {int: [2, 4]}}
+
+decisions:
+  calibration_methods: [isotonic, platt]
+  check_calibration: platt
+  isotonic_zero_region_rule: true
+  odds_margin: 2.0
+  margin_points: 9
+  robustness_deltas: [0.02, 0.05]
+  robustness_odds_factors: [0.5, 2.0]
+  threshold_grid: {quantile_candidates: 2000, linear_points: 201, linear_decimals: 4, log_low: 1.0e-7, log_points: 141}
+  blind_spot_score: 0.001
+
+final_test:
+  challenger: proposed
+  incumbent: best_rule
+  rule: >-
+    The proposed model replaces the best hand-written rule only if its test-period cost at the thresholds approved in
+    stage 06 is significantly lower than the rule's (paired bootstrap over transactions, 95%).
+  conditions:
+    - {metric: cost, versus: incumbent, require: significantly_lower}
+
+robustness:
+  reference_period: train
+  periods: [tune, calibrate, test]
+  psi_warning: 0.10
+  psi_alert: 0.25
+  rate_band: [0.5, 2.0]
+  stress: {period: test, features: [amount], multiply: [0.5, 2.0], add: []}
+  refits: true
+  refit_seeds: [42]
+  label_delay_days: [0, 7, 30]
+
+explain:
+  period: calibrate
+  n_legit_sample: 20000
+  sample_seed: 7
+  groups: {type: {column: group_type}}
+
+package: {registry_name: fraud_scorer}

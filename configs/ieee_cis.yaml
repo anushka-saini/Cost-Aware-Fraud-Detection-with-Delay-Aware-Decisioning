@@ -1,0 +1,241 @@
+# IEEE-CIS Fraud Detection (Vesta e-commerce transactions).
+#
+# Research mode: the full analysis runs here, with a final test that has
+# never been looked at. The protocol below (periods, folds, check days,
+# costs, final-test rule) is a PROPOSAL until it is approved: stage 02 will
+# not freeze it while protocol_status is "proposed". Review it after the
+# stage 01 audit, change protocol_status to "approved", and only then run
+# stages 02-10.
+#
+#     fraud run --dataset ieee_cis --stage 01      # audit (safe: no model results)
+#     # review reports/ieee_cis/01_audit.md and this file, approve the protocol
+#     fraud run --dataset ieee_cis --all
+#
+# Licence: Kaggle competition rules, non-commercial use only and no
+# redistribution. Nothing derived row by row from this data goes into the
+# repository, a Docker image or a public demo.
+
+name: ieee_cis
+title: IEEE-CIS Fraud Detection (Vesta)
+mode: research
+protocol_status: proposed
+
+data:
+  adapter: ieee_cis
+  raw:
+    transactions: data/raw/ieee_cis/train_transaction.csv
+    identity: data/raw/ieee_cis/train_identity.csv
+  features: data/processed/ieee_cis_features.parquet
+  source: "Kaggle competition ieee-fraud-detection (labelled part: train_transaction.csv + train_identity.csv)"
+  licence: "Kaggle competition rules: non-commercial use only, no redistribution"
+
+adapter:
+  # The card proxy used as sender_id: these columns joined. There is no card
+  # number in the data; two cards can share a proxy and one card can have several.
+  sender_id_from: [card1, card2, card3, card4, card5, card6, addr1]
+
+columns:
+  day: day
+  label: label
+  amount: amount
+
+audit:
+  dense_share_of_median: 0.5
+
+# PROPOSED split. TransactionDT is in seconds; day = TransactionDT // 86400.
+# The labelled data is documented to span about six months (days 1-182);
+# stage 01 measures the real range, and these days must be checked against it
+# before the protocol is approved.
+periods:
+  train: {range: [1, 91]}
+  tune: {range: [92, 121]}
+  calibrate: {range: [122, 151]}
+  test: {range: [152, 182]}
+folds:
+  - {train: {range: [1, 91]}, validate: {range: [92, 121]}}
+  - {train: {range: [1, 106]}, validate: {range: [107, 121]}}
+# The last week of the calibration period checks what its first three weeks fitted.
+check_days: {range: [145, 151]}
+
+# PROPOSED costs (illustrative, the same as PaySim's): a missed fraud costs
+# its amount (TransactionAmt, US dollars), a wrongful block 5, a review 1.
+costs:
+  missed_fraud: amount
+  false_block: 5.0
+  review: 1.0
+
+seeds:
+  selection: [42, 1, 2]
+  final: [42, 1, 2, 3, 4]
+  search: 42
+
+statistics:
+  n_bootstrap: 200
+  bootstrap_seed: 42
+  significance: 0.05
+  multiple_testing: holm
+
+features:
+  builder: generic
+  encode_fit_period: train
+  time_of_day: true
+  type_one_hot: true            # ProductCD
+  history:
+    sender: {windows_hours: [1, 24, 168, 720]}   # the card proxy
+  pair_novelty: false            # no recipient in this data
+  passthrough_auto: true         # C*, D*, V*, dist*, id_*, M*, emails, device: numeric as is, the rest as ranks
+  passthrough_exclude: [transaction_id]
+  leakage:
+    prefix_rows: 200000
+    single_feature_alert: 0.95
+
+rules:
+  design_periods: [train, tune]
+  definitions:
+    - key: card_burst
+      label: "Burst on one card"
+      description: "three or more earlier transactions on the same card proxy in the last hour"
+      when: "sender_n_1h >= 3"
+    - key: large_amount
+      label: "Large amount"
+      description: "an amount at or above the cut-off"
+      when: "amount >= {cut_off}"
+      cut_off_search:
+        among: "amount > 0"
+        column: amount
+        percentiles: [0, 100]
+        decimals: 2
+        tier: REVIEW
+        objective: rule_engine
+  engine:
+    key: rule_engine
+    label: "Rule engine (both rules)"
+    description: "each transaction gets the highest tier either rule gives"
+    combine: [card_burst, large_amount]
+    tier_text: "highest of the two"
+  extra_columns: [sender_n_1h]
+
+models:
+  reference: lightgbm
+  baseline: logreg
+  not_eligible: []
+  stacking:
+    members: [lightgbm, catboost, xgboost]
+    plus_best_of: [mlp]
+  neural: [mlp]
+  net_legit_share: {mlp: 0.3}
+  net_validation_legit_share: 0.25
+  pruner_startup_trials: 5
+  run: [logreg, random_forest, lightgbm, catboost, xgboost, mlp]
+  families:
+    logreg:
+      label: Logistic regression
+      trials: 15
+      space:
+        C: {float: [0.001, 10], log: true}
+        fraud_weight: {float: [1, 100], log: true}
+    random_forest:
+      label: Random Forest
+      trials: 15
+      space:
+        n_estimators: {int: [100, 300], step: 50}
+        max_depth: {int: [6, 20]}
+        min_samples_leaf: {int: [5, 200], log: true}
+        max_features: {float: [0.1, 0.6]}
+        fraud_weight: {float: [1, 50], log: true}
+        n_jobs: -1
+    lightgbm:
+      label: LightGBM
+      trials: 40
+      space:
+        n_estimators: {int: [200, 1500], step: 100}
+        learning_rate: {float: [0.01, 0.2], log: true}
+        num_leaves: {int: [15, 255]}
+        max_depth: {int: [4, 12]}
+        min_child_samples: {int: [20, 500], log: true}
+        subsample: {float: [0.5, 1.0]}
+        subsample_freq: 1
+        colsample_bytree: {float: [0.2, 0.9]}
+        reg_alpha: {float: [0.001, 10], log: true}
+        reg_lambda: {float: [0.001, 10], log: true}
+        scale_pos_weight: {float: [1, 30], log: true}
+    catboost:
+      label: CatBoost
+      trials: 25
+      space:
+        iterations: {int: [200, 1200], step: 100}
+        learning_rate: {float: [0.02, 0.2], log: true}
+        depth: {int: [4, 9]}
+        l2_leaf_reg: {float: [1, 30], log: true}
+        rsm: {float: [0.2, 0.9]}
+        scale_pos_weight: {float: [1, 30], log: true}
+    xgboost:
+      label: XGBoost
+      trials: 40
+      space:
+        n_estimators: {int: [200, 1500], step: 100}
+        learning_rate: {float: [0.01, 0.2], log: true}
+        max_depth: {int: [4, 12]}
+        min_child_weight: {float: [1, 100], log: true}
+        subsample: {float: [0.5, 1.0]}
+        colsample_bytree: {float: [0.2, 0.9]}
+        reg_alpha: {float: [0.001, 10], log: true}
+        reg_lambda: {float: [0.001, 10], log: true}
+        scale_pos_weight: {float: [1, 30], log: true}
+    mlp:
+      label: MLP
+      trials: 12
+      space:
+        learning_rate: {float: [0.0003, 0.003], log: true}
+        weight_decay: {float: [0.000001, 0.001], log: true}
+        pos_weight: {float: [1, 30], log: true}
+        dropout: {float: [0.0, 0.3]}
+        width: {choices: [64, 128, 256]}
+        n_layers: {int: [2, 4]}
+
+decisions:
+  calibration_methods: [isotonic, platt]
+  check_calibration: platt
+  isotonic_zero_region_rule: true
+  odds_margin: 2.0
+  margin_points: 9
+  robustness_deltas: [0.02, 0.05]
+  robustness_odds_factors: [0.5, 2.0]
+  threshold_grid: {quantile_candidates: 2000, linear_points: 201, linear_decimals: 4, log_low: 1.0e-7, log_points: 141}
+  blind_spot_score: 0.001
+
+# PROPOSED final-test rule.
+final_test:
+  challenger: proposed
+  incumbent: best_rule
+  rule: >-
+    The proposed model replaces the best hand-written rule only if, on the test period, its total cost at the
+    thresholds approved in stage 06 is significantly lower than the rule's (paired bootstrap over transactions, 95%).
+    PR-AUC is reported with its interval but does not decide.
+  conditions:
+    - {metric: cost, versus: incumbent, require: significantly_lower}
+
+robustness:
+  reference_period: train
+  periods: [tune, calibrate, test]
+  psi_warning: 0.10
+  psi_alert: 0.25
+  rate_band: [0.5, 2.0]
+  stress:
+    period: test
+    features: [amount]
+    multiply: [0.5, 2.0]
+    add: []
+  refits: true
+  refit_seeds: [42]
+  label_delay_days: [0, 7, 14, 30]
+
+explain:
+  period: calibrate
+  n_legit_sample: 20000
+  sample_seed: 7
+  groups:
+    type: {column: group_type}
+
+package:
+  registry_name: fraud_scorer
