@@ -88,11 +88,11 @@ def test_status_reports_model_database_and_mode(client):
     body = response.json()
     scorer = core.get_scorer()
     assert body["status"] == "ok" and body["database"]["ok"] is True
-    assert body["database"]["backend"] == "sqlite"
+    assert body["database"]["backend"] == database.engine.dialect.name
     assert body["model"]["version"] == scorer.version
     assert body["model"]["thresholds"] == {"t_review": scorer.t_review, "t_block": scorer.t_block}
     assert body["demo_mode"] is False
-    assert "sqlite:" not in response.text          # never the connection string
+    assert database.engine.url.render_as_string(hide_password=True) not in response.text   # never the connection string
 
 
 @needs_model
