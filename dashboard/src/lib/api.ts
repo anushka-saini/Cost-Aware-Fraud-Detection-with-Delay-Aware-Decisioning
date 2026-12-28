@@ -172,7 +172,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  if (init.body) headers.set('Content-Type', 'application/json')
+  if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
   let response: Response
   try {
     response = await fetch(BASE + path, { ...init, headers })
@@ -209,7 +209,7 @@ const query = (params: Record<string, string | number | undefined | null>) => {
 }
 const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
-// Version 3 results for the Model lab page (GET /results/v3).
+// Model v3 results for the Model lab page (GET /results/model_comparison).
 export interface Ci { ci_low: number; ci_high: number; n_bootstrap: number }
 export interface Test { difference: number; ci_low: number; ci_high: number; significant: boolean; p_holm?: number; significant_after_holm?: boolean }
 export type Verdict = 'reference' | 'significantly better' | 'significantly worse' | 'comparable'
@@ -260,11 +260,11 @@ export interface RuleBaselines {
   rules: RuleRow[]; best_rule: string; best_rule_chosen_by: string; caveat: string
   v3: { days_11_13: RuleResult & { note: string }; days_14_16: RuleResult & { note: string } }
 }
-export interface V3Summary {
+export interface FinalModelSummary {
   available: boolean; missing_sections?: string[]
-  v3_key: string
+  final_model_key: string
   validation: { evaluated_on: string; significance_rule: string; stacking_note: string; leaderboard: LeaderboardRow[] }
-  phase2: {
+  decisions: {
     calibration: string; isotonic_rejected_because: string | null; threshold_rule: string
     point: Omit<HeldOutSide, 'pr_auc' | 'roc_auc'>; odds_factor_to_cliff: number; baselines: Record<string, number>
   }
@@ -304,6 +304,74 @@ export interface ExplainabilityData {
 }
 export type ExplainResult = Explanation & { fraud_probability: number; raw_score: number }
 
+// Decisions API, policy, batch scoring and business KPIs (/v1), and the stage reports.
+export type Decision = 'APPROVE' | 'STEP_UP' | 'BLOCK'
+export interface KpiValue { value: number | null; unit: string; definition: string; count?: number; of?: number }
+export interface BusinessKpis {
+  fraud_loss_prevented: KpiValue
+  money_at_risk_in_queue: KpiValue & { cases: number }
+  step_up_rate: KpiValue
+  step_up_outcomes: { value: Record<string, number>; settled: number; pass_rate: number | null }
+  false_block_rate: KpiValue & { blocked: number }
+  analyst_workload: KpiValue & { decided_last_24h: number; analysts_active_last_24h: number; per_analyst_last_24h: number | null }
+  p95_decision_ms: KpiValue & { window: string }
+  decisions_api: { count: number; by_decision: Partial<Record<Decision, number>> }
+  scored_payments: number
+}
+export interface RuleTest { field: string; op: string; value: unknown }
+export interface Rule { id: string; description: string; action: 'STEP_UP' | 'BLOCK'; enabled?: boolean; when: { all?: RuleTest[]; any?: RuleTest[] } }
+export interface Policy {
+  costs: { missed_fraud: 'amount'; false_block: number; step_up: number }
+  lists: Record<string, string[]>
+  rules: Rule[]
+}
+export interface PolicyEffect {
+  counts: Record<Decision, number>
+  fraud: { total: number; blocked: number; stepped_up: number; approved: number; amount_approved: number }
+  legitimate: { total: number; blocked: number; stepped_up: number }
+  rule_matches: Record<string, number>
+  cost: number
+}
+export interface PolicyPreview {
+  rows: number; fraud_rows: number; source: string; model_version: string; note: string
+  active: PolicyEffect; proposed: PolicyEffect; change: Record<Decision, number> & { cost: number }
+}
+export interface PolicyVersion {
+  version: number; status: 'proposed' | 'active' | 'superseded' | 'rejected' | 'withdrawn'; summary: string
+  based_on: number | null; policy: Policy; preview: PolicyPreview | null; proposed_by: string; proposed_at: string
+  reviewed_by: string | null; reviewed_at: string | null; review_note: string; activated_at: string | null
+}
+export interface PolicyState {
+  active: PolicyVersion; pending: PolicyVersion[]
+  thresholds: { step_up: number; block: number; model: string; editable: false; note: string }
+  fields: Record<string, 'text' | 'number' | 'bool'>; operators: string[]; actions: string[]
+}
+export interface BatchJob {
+  batch_id: string; submitted_by: string; filename: string; rows: number; policy_version: number; model_version: string
+  created_at: string; results_url: string
+  summary: {
+    rows: number; label_column: string | null
+    decisions: Record<Decision, { count: number; amount: number }>
+    rule_matches: Record<string, number>
+    with_labels?: { fraud: number; fraud_blocked: number; fraud_stepped_up: number; fraud_approved: number
+      fraud_amount_approved: number; legitimate_blocked: number; legitimate_stepped_up: number; cost: number }
+  }
+}
+export interface ApiClient {
+  id: number; name: string; key_prefix: string; rate_limit_per_minute: number; is_active: boolean; created_by: string
+  created_at: string; revoked_at: string | null; last_used_at: string | null
+}
+export interface ReportList { datasets: { dataset: string; reports: { name: string; title: string }[] }[] }
+export interface Report { dataset: string; name: string; title: string; markdown: string; updated_at: number }
+
+export const reportFigureUrl = (dataset: string, file: string) => `${BASE}/reports/${dataset}/${file}`
+
+async function download(path: string) {
+  const response = await fetch(BASE + path, { headers: { Authorization: `Bearer ${getToken()}` } })
+  if (!response.ok) throw new ApiError(response.status, 'Could not download the file.')
+  return response.blob()
+}
+
 export const api = {
   login: (username: string, password: string) => post<Session>('/auth/login', { username, password }),
   me: () => request<{ username: string; role: Role }>('/auth/me'),
@@ -322,11 +390,31 @@ export const api = {
   models: () => request<{ active: string; versions: ModelVersion[] }>('/models'),
   rollback: (version: string | null, reason: string) => post<{ active: string; from: string }>('/models/rollback', { version, reason }),
   summary: () => request<ResultsSummary>('/results/summary'),
-  v3: () => request<V3Summary>('/results/v3'),
+  finalModel: () => request<FinalModelSummary>('/results/model_comparison'),
   explainability: () => request<ExplainabilityData>('/explainability'),
   explain: (body: Record<string, unknown>) => post<ExplainResult>('/explain', body),
   audit: (params: { actor?: string; action?: string; entity_type?: string; q?: string; limit?: number; offset?: number }) =>
     request<{ total: number; limit: number; offset: number; actions: string[]; rows: AuditRow[] }>(`/audit${query(params)}`),
+  kpis: () => request<BusinessKpis>('/v1/kpis'),
+  policy: () => request<PolicyState>('/v1/policy'),
+  policyVersions: () => request<{ versions: PolicyVersion[] }>('/v1/policy/versions'),
+  previewPolicy: (policy: Policy) => post<PolicyPreview>('/v1/policy/preview', { policy }),
+  proposePolicy: (policy: Policy, summary: string) => post<PolicyVersion>('/v1/policy/proposals', { policy, summary }),
+  approvePolicy: (version: number, note: string) => post<PolicyVersion>(`/v1/policy/proposals/${version}/approve`, { note }),
+  rejectPolicy: (version: number, note: string) => post<PolicyVersion>(`/v1/policy/proposals/${version}/reject`, { note }),
+  rollbackPolicy: (version: number, reason: string) => post<PolicyVersion>('/v1/policy/rollback', { version, reason }),
+  policyYaml: () => download('/v1/policy/active.yaml'),
+  batches: () => request<{ batches: BatchJob[] }>('/v1/batch'),
+  submitBatch: (csv: string, filename: string) =>
+    request<BatchJob>(`/v1/batch${query({ filename })}`, { method: 'POST', body: csv, headers: { 'Content-Type': 'text/csv' } }),
+  batchCsv: (job: BatchJob) => download(job.results_url),
+  clients: () => request<{ clients: ApiClient[] }>('/v1/clients'),
+  createClient: (name: string, rate_limit_per_minute?: number) =>
+    post<ApiClient & { api_key: string }>('/v1/clients', { name, rate_limit_per_minute }),
+  rotateClient: (id: number) => post<ApiClient & { api_key: string }>(`/v1/clients/${id}/rotate`, {}),
+  revokeClient: (id: number) => post<ApiClient>(`/v1/clients/${id}/revoke`, {}),
+  reports: () => request<ReportList>('/reports'),
+  report: (dataset: string, name: string) => request<Report>(`/reports/${dataset}/${name}`),
   auditCsv: async (params: { actor?: string; action?: string; q?: string }) => {
     const response = await fetch(`${BASE}/audit/export.csv${query(params)}`, { headers: { Authorization: `Bearer ${getToken()}` } })
     if (!response.ok) throw new ApiError(response.status, 'Could not export the audit log.')

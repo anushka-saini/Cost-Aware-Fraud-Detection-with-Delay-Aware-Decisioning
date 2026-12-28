@@ -9,7 +9,9 @@ import { useAuth } from './lib/auth'
 import { NAV } from './lib/nav'
 import { cn } from './lib/utils'
 import About from './pages/About'
+import ApiKeys from './pages/ApiKeys'
 import AuditLog from './pages/AuditLog'
+import Batch from './pages/Batch'
 import CaseDetail from './pages/CaseDetail'
 import Explainability from './pages/Explainability'
 import LiveFeed from './pages/LiveFeed'
@@ -17,6 +19,8 @@ import Login from './pages/Login'
 import ModelLab from './pages/ModelLab'
 import Monitoring from './pages/Monitoring'
 import Overview from './pages/Overview'
+import Policy from './pages/Policy'
+import Reports from './pages/Reports'
 import ReviewQueue from './pages/ReviewQueue'
 import Simulator from './pages/Simulator'
 import Status from './pages/Status'
@@ -78,11 +82,16 @@ function Shell() {
               <Route path="/cases/:id" element={<CaseDetail />} />
               <Route path="/simulator" element={<Simulator />} />
               <Route path="/explain" element={<Explainability />} />
+              <Route path="/batch" element={<Batch />} />
+              <Route path="/policy" element={<Policy />} />
+              <Route path="/reports" element={<Reports />} />
+              <Route path="/reports/:dataset/:name" element={<Reports />} />
               <Route path="/audit" element={<AuditLog />} />
               <Route path="/status" element={<Status />} />
               <Route path="/about" element={<About />} />
               {role === 'admin' && <Route path="/monitoring" element={<Monitoring />} />}
               {role === 'admin' && <Route path="/models" element={<ModelLab />} />}
+              {role === 'admin' && <Route path="/clients" element={<ApiKeys />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </div>

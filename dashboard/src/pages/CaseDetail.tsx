@@ -122,7 +122,7 @@ export default function CaseDetail() {
                         <div className="tabular text-3xl font-semibold tracking-tight">{s.anomaly_score == null ? '–' : s.anomaly_score.toFixed(3)}</div>
                         {s.anomaly_score == null && (
                           <div className="mt-3 text-[13px] text-secondary">
-                            Model {s.model_version} does not use an anomaly score. Since V3, the autoencoder only feeds monitoring, where it tracks how many
+                            Model {s.model_version} does not use an anomaly score. Since model v3, the autoencoder only feeds monitoring, where it tracks how many
                             transactions look unusual.
                           </div>
                         )}

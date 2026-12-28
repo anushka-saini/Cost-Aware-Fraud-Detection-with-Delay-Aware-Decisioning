@@ -20,7 +20,7 @@ const PageLink = ({ to, children }: { to: string; children: ReactNode }) => (
 )
 
 function Versions() {
-  const query = useQuery({ queryKey: ['results-v3'], queryFn: api.v3, staleTime: Infinity })
+  const query = useQuery({ queryKey: ['results-final-model'], queryFn: api.finalModel, staleTime: Infinity })
   const history = query.data?.available ? query.data.history : null
   if (!history) return <p className="text-muted">{query.isPending ? 'Loading results…' : 'Results not available.'}</p>
   return (
@@ -67,7 +67,7 @@ export default function About() {
         <Section title="How a decision is made">
           <ol className="list-decimal space-y-1 pl-5">
             <li>The service looks up the recipient's recent history and computes 16 inputs (amount, type, balance changes, how unusual the amount is for this recipient, time of day).</li>
-            <li>The model (V3: LightGBM, the average of 5 training runs) turns them into a score.</li>
+            <li>The model (model v3: LightGBM, the average of 5 training runs) turns them into a score.</li>
             <li>The score is calibrated into a fraud probability.</li>
             <li>Two thresholds turn the probability into a decision, and the top reasons are attached for the analyst.</li>
             <li>Every review opens a case in the queue; every decision and change is written to the audit log.</li>
@@ -94,8 +94,8 @@ export default function About() {
 
         <Section title="Versions">
           <p>
-            V1 reported numbers that were tuned on the held-out days, so they were too good. V2 redid everything with the split above. V3 compared linear models,
-            tree ensembles, neural networks, an autoencoder and a stacked ensemble on days 11–13, kept a tuned LightGBM, and replaced V2 only after beating it
+            Model v1 reported numbers that were tuned on the held-out days, so they were too good. Model v2 redid everything with the split above. Model v3 compared linear models,
+            tree ensembles, neural networks, an autoencoder and a stacked ensemble on days 11–13, kept a tuned LightGBM, and replaced model v2 only after beating it
             on the one-time held-out test.
           </p>
           <Versions />
@@ -105,7 +105,7 @@ export default function About() {
         <Section title="Limitations">
           <ul className="list-disc space-y-1 pl-5">
             <li><strong className="font-medium text-text">Simulated data.</strong> The strongest inputs are balance mismatches that come from how PaySim does its bookkeeping. Results here are an upper bound for this dataset, not a prediction for real payments.</li>
-            <li><strong className="font-medium text-text">The held-out days are not brand new.</strong> V1 was tuned on them and V2 was scored on them. V3 made every choice on earlier days and scored them once, but they had been seen before.</li>
+            <li><strong className="font-medium text-text">The held-out days are not brand new.</strong> Model v1 was tuned on them and model v2 was scored on them. Model v3 made every choice on earlier days and scored them once, but they had been seen before.</li>
             <li><strong className="font-medium text-text">Few frauds.</strong> The held-out days contain fewer than a thousand frauds, so the confidence intervals are wide and small differences mean little.</li>
             <li><strong className="font-medium text-text">The costs are assumptions.</strong> 5 for a wrongful block and 1 for a review are chosen values; the threshold simulator shows how the decisions change if they are different.</li>
             <li><strong className="font-medium text-text">A known weak spot.</strong> If the balance inputs shift by a constant amount, some fraud gets through. Monitoring raises an alert when that happens{admin ? <> (see <PageLink to="/monitoring">Monitoring</PageLink>)</> : null}.</li>
@@ -114,10 +114,6 @@ export default function About() {
         </Section>
 
         <Section title="How this was built">
-          <p>
-            The project was built by Anushka. An AI coding assistant (Claude Code) was used throughout to help write and review code, run experiments
-            and draft documentation.
-          </p>
           <p>
             Stack: Python (scikit-learn, LightGBM, PyTorch for the autoencoder), FastAPI with PostgreSQL or SQLite, and this dashboard in React and TypeScript.
           </p>

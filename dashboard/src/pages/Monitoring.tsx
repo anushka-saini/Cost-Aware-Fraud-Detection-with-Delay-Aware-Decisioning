@@ -131,7 +131,7 @@ export default function Monitoring() {
                   description="Each period compared with the training window (days 5–7). 0.10 to 0.25 is a warning; above 0.25 is an alert." />
                 <CardBody className="pt-2">
                   {data.reports.length === 0
-                    ? <EmptyState title="No drift reports yet" description="Run scripts/run_monitoring.py, then restart the service to import the reports." />
+                    ? <EmptyState title="No drift reports yet" description="Run scripts/monitoring.py, then restart the service to import the reports." />
                     : <>
                       <PsiHeatmap reports={data.reports} />
                       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-secondary">
@@ -151,7 +151,7 @@ export default function Monitoring() {
               {data.reports.length > 0 && (
                 <Card>
                   <CardHeader title="Operating rates by period"
-                    description="Alert when a rate leaves 0.5× to 2× its expected value. Review and block rates are expected to match days 11–13, where the thresholds were set. The novelty detector (the autoencoder, used only for monitoring since V3) flags the 1% most unusual transactions of its training days, so about 1% is expected." />
+                    description="Alert when a rate leaves 0.5× to 2× its expected value. Review and block rates are expected to match days 11–13, where the thresholds were set. The novelty detector (the autoencoder, used only for monitoring since model v3) flags the 1% most unusual transactions of its training days, so about 1% is expected." />
                   <CardBody className="pt-2">
                     <Table>
                       <thead><tr><Th>Period</Th><Th>Rate</Th><Th className="text-right">Observed</Th><Th className="text-right">Expected band</Th><Th /></tr></thead>
@@ -216,7 +216,7 @@ export default function Monitoring() {
               {data.rolling && (
                 <Card>
                   <CardHeader title="Champion / challenger history"
-                    description="Replay of daily retraining on days 11–16. A retrained model replaces the serving one only when it is significantly better on the most recent fully labelled day. This study was run with the V2 setup in October 2026 and was not repeated for V3." />
+                    description="Replay of daily retraining on days 11–16. A retrained model replaces the serving one only when it is significantly better on the most recent fully labelled day. This study was run with the model v2 setup in October 2026 and was not repeated for model v3." />
                   <CardBody><ChampionChallenger rolling={data.rolling} /></CardBody>
                 </Card>
               )}

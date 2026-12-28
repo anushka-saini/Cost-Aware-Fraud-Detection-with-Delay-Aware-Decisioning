@@ -8,12 +8,12 @@ import {
 import { Async, ChartTooltip, Legend, Note, PageHeader } from '@/components/common'
 import { Card, CardBody, CardHeader, Table, Td, Th } from '@/components/ui'
 import {
-  api, type HeldOutSide, type LeaderboardRow, type RetrainingGate, type RuleBaselines, type Test, type V3Summary, type Verdict,
+  api, type HeldOutSide, type LeaderboardRow, type RetrainingGate, type RuleBaselines, type Test, type FinalModelSummary, type Verdict,
 } from '@/lib/api'
 import { cn, fmt, sentence } from '@/lib/utils'
-import V2Study from './ModelComparison'
+import EvaluationStudy from './ModelComparison'
 
-// Colour follows the model, never its rank. V2 is also dashed, so the two
+// Colour follows the model, never its rank. Model v2 is also dashed, so the two
 // deployed models can be told apart without colour.
 const SERIES: Record<string, { color: string; dash?: string }> = {
   lightgbm: { color: 'var(--series-1)' },
@@ -22,7 +22,7 @@ const SERIES: Record<string, { color: string; dash?: string }> = {
   mlp: { color: 'var(--series-4)' },
 }
 const CHART_MODELS = Object.keys(SERIES)
-const shortLabel = (key: string, label: string) => (key === 'lightgbm' ? 'V3 (LightGBM)' : key === 'v2_deployed' ? 'V2 deployed' : label)
+const shortLabel = (key: string, label: string) => (key === 'lightgbm' ? 'Model v3 (LightGBM)' : key === 'v2_deployed' ? 'Model v2 deployed' : label)
 
 // ---------------------------------------------------------------------------
 // Small pieces
@@ -56,18 +56,18 @@ function Difference({ test, format }: { test: Test; format: (v: number) => strin
 }
 
 // ---------------------------------------------------------------------------
-// V1 -> V2 -> V3
+// Models v1, v2 and v3
 // ---------------------------------------------------------------------------
 
-function History({ data }: { data: V3Summary }) {
+function History({ data }: { data: FinalModelSummary }) {
   return (
     <Card>
-      <CardHeader title="Version history: V1 → V2 → V3" description="Each version on the same held-out days (14–16). V1's figures are not comparable: they were tuned on these days." />
+      <CardHeader title="Version history: model v1 → v2 → v3" description="Each version on the same held-out days (14–16). Model v1's figures are not comparable: they were tuned on these days." />
       <CardBody className="grid gap-3 pt-2 md:grid-cols-3">
         {data.history.map((h) => (
           <div key={h.version} className={cn('rounded-lg border p-4', h.version === 'V3' && 'border-accent/50 bg-surface-2')}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-lg font-semibold">{h.version}</span>
+              <span className="text-lg font-semibold">Model {h.version.toLowerCase()}</span>
               {h.version === 'V3' && <span className="rounded border border-accent/40 px-1.5 text-[10px] font-semibold tracking-wide text-accent uppercase">Deployed</span>}
               {!h.honest && <span className="rounded border border-review/40 bg-review-soft px-1.5 text-[10px] font-semibold tracking-wide text-review-ink uppercase">Not honest</span>}
             </div>
@@ -91,7 +91,7 @@ function History({ data }: { data: V3Summary }) {
 // The one-time held-out test
 // ---------------------------------------------------------------------------
 
-function HeldOut({ data }: { data: V3Summary }) {
+function HeldOut({ data }: { data: FinalModelSummary }) {
   const h = data.held_out
   type Row = { label: string; get: (s: HeldOutSide) => string; diff?: React.ReactNode }
   const rows: Row[] = [
@@ -114,7 +114,7 @@ function HeldOut({ data }: { data: V3Summary }) {
           Result: {h.verdict}
         </div>
         <Table>
-          <thead><tr><Th>Measure</Th><Th className="text-right">V3</Th><Th className="text-right">V2 deployed</Th><Th className="text-right">V3 − V2 (95% CI)</Th></tr></thead>
+          <thead><tr><Th>Measure</Th><Th className="text-right">Model v3</Th><Th className="text-right">Model v2 deployed</Th><Th className="text-right">Model v3 − v2 (95% CI)</Th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.label}>
@@ -151,7 +151,7 @@ function IntervalBar({ value, low, high, axis }: { value: number; low: number; h
   )
 }
 
-function Leaderboard({ data }: { data: V3Summary }) {
+function Leaderboard({ data }: { data: FinalModelSummary }) {
   const rows = data.validation.leaderboard
   const main = rows.filter((r) => r.pr_auc).sort((a, b) => b.pr_auc!.pr_auc - a.pr_auc!.pr_auc)
   const dayOnly = rows.filter((r) => !r.pr_auc && r.day_13_pr_auc)
@@ -162,11 +162,11 @@ function Leaderboard({ data }: { data: V3Summary }) {
   const row = (r: LeaderboardRow, rank: number | null) => {
     const pr = r.pr_auc ?? r.day_13_pr_auc!
     return (
-      <tr key={r.key} className={cn(r.key === data.v3_key && 'bg-surface-2')}>
+      <tr key={r.key} className={cn(r.key === data.final_model_key && 'bg-surface-2')}>
         <Td className="tabular text-muted">{rank ?? '–'}</Td>
         <Td className="font-medium">
-          {r.key === data.v3_key ? 'LightGBM (tuned), now V3' : r.label}
-          {r.key === data.v3_key && <span className="ml-2 rounded border border-accent/40 px-1 text-[10px] font-semibold tracking-wide text-accent uppercase">Deployed</span>}
+          {r.key === data.final_model_key ? 'LightGBM (tuned), now model v3' : r.label}
+          {r.key === data.final_model_key && <span className="ml-2 rounded border border-accent/40 px-1 text-[10px] font-semibold tracking-wide text-accent uppercase">Deployed</span>}
           {!r.pr_auc && <div className="text-[11px] font-normal text-muted">judged on day 13 only</div>}
         </Td>
         <Td className="text-secondary capitalize">{r.kind}</Td>
@@ -190,7 +190,7 @@ function Leaderboard({ data }: { data: V3Summary }) {
           <thead><tr>
             <Th>#</Th><Th>Model</Th><Th>Kind</Th><Th className="text-right">PR-AUC [95% CI]</Th>
             <Th>Interval ({axis[0].toFixed(2)} to {axis[1].toFixed(2)})</Th><Th className="text-right">ROC-AUC</Th>
-            <Th className="text-right">5 seeds, mean ± std</Th><Th className="text-right">Day-13 cost</Th><Th>vs V3</Th><Th>vs V2</Th>
+            <Th className="text-right">5 seeds, mean ± std</Th><Th className="text-right">Day-13 cost</Th><Th>vs model v3</Th><Th>vs model v2</Th>
           </tr></thead>
           <tbody>
             {main.map((r, i) => row(r, i + 1))}
@@ -220,11 +220,11 @@ function RuleBaselinesCard({ rules }: { rules: RuleBaselines }) {
   const v3 = rules.v3[days]
   const rows = [
     ...rules.rules.map((r) => ({ key: r.key, label: r.label, description: r.description, tier: r.tier, result: r[days] })),
-    { key: 'v3', label: 'V3 (the model)', description: v3.note, tier: 'by probability', result: v3 },
+    { key: 'v3', label: 'Model v3 (the model)', description: v3.note, tier: 'by probability', result: v3 },
   ]
   return (
     <Card>
-      <CardHeader title="Leaderboard: rule baselines against V3"
+      <CardHeader title="Leaderboard: rule baselines against model v3"
         description={`What simple hand-written rules would do. ${sentence(rules.how_rules_were_made)}.`}
         action={
           <div className="inline-flex rounded-md border bg-surface p-0.5" role="tablist" aria-label="Which days">
@@ -277,7 +277,7 @@ function RuleBaselinesCard({ rules }: { rules: RuleBaselines }) {
 
 const fprTick = (v: number) => (v >= 1 ? '100%' : v >= 0.01 ? `${v * 100}%` : `${(v * 100).toFixed(v >= 0.001 ? 1 : 3)}%`)
 
-function Curves({ data }: { data: V3Summary }) {
+function Curves({ data }: { data: FinalModelSummary }) {
   const c = data.curves!
   const models = CHART_MODELS.filter((k) => c.curves[k])
   const legend = models.map((k) => ({ label: shortLabel(k, c.curves[k].label), color: SERIES[k].color }))
@@ -287,7 +287,7 @@ function Curves({ data }: { data: V3Summary }) {
 
   const lines = models.map((k) => (
     <Line key={k} dataKey={k} name={name(k)} type="monotone" stroke={SERIES[k].color} strokeDasharray={SERIES[k].dash}
-      strokeWidth={k === data.v3_key ? 2.5 : 2} dot={false} isAnimationActive={false} />
+      strokeWidth={k === data.final_model_key ? 2.5 : 2} dot={false} isAnimationActive={false} />
   ))
 
   return (
@@ -337,11 +337,11 @@ function Curves({ data }: { data: V3Summary }) {
   )
 }
 
-function Calibration({ data }: { data: V3Summary }) {
+function Calibration({ data }: { data: FinalModelSummary }) {
   const c = data.curves!
   const models = ['lightgbm', 'v2_deployed'].filter((k) => c.calibration[k])
   const points = (k: string) => c.calibration[k].bins.filter((b) => b.observed_rate > 0).map((b) => ({ x: b.mean_predicted, y: b.observed_rate, n: b.n, fraud: b.n_fraud }))
-  const v3 = c.calibration[data.v3_key]
+  const v3 = c.calibration[data.final_model_key]
   const zeroBin = v3.bins.find((b) => b.observed_rate === 0)
 
   return (
@@ -378,7 +378,7 @@ function Calibration({ data }: { data: V3Summary }) {
         </div>
         <div className="space-y-2">
           <Table>
-            <thead><tr><Th>V3 score bin</Th><Th className="text-right">Transactions</Th><Th className="text-right">Fraud</Th><Th className="text-right">Predicted</Th><Th className="text-right">Observed</Th></tr></thead>
+            <thead><tr><Th>Model v3 score bin</Th><Th className="text-right">Transactions</Th><Th className="text-right">Fraud</Th><Th className="text-right">Predicted</Th><Th className="text-right">Observed</Th></tr></thead>
             <tbody>
               {v3.bins.map((b) => (
                 <tr key={b.from}>
@@ -392,7 +392,7 @@ function Calibration({ data }: { data: V3Summary }) {
             </tbody>
           </Table>
           <p className="text-xs text-muted">
-            Brier score on day 13: V3 {v3.brier.toExponential(3)}{c.calibration.v2_deployed && <>, V2 {c.calibration.v2_deployed.brier.toExponential(3)}</>}.
+            Brier score on day 13: model v3 {v3.brier.toExponential(3)}{c.calibration.v2_deployed && <>, model v2 {c.calibration.v2_deployed.brier.toExponential(3)}</>}.
             {zeroBin && <> The lowest bin ({fmt.int(zeroBin.n)} transactions, no fraud) cannot be drawn on a log scale, so it is only in the table.</>}
           </p>
         </div>
@@ -402,14 +402,14 @@ function Calibration({ data }: { data: V3Summary }) {
 }
 
 // ---------------------------------------------------------------------------
-// Phase 2 choices
+// Calibration and threshold choices
 // ---------------------------------------------------------------------------
 
-function Choices({ data }: { data: V3Summary }) {
-  const p = data.phase2
+function Choices({ data }: { data: FinalModelSummary }) {
+  const p = data.decisions
   return (
     <Card>
-      <CardHeader title="How V3's probabilities and thresholds were chosen" description="Phase 2, on days 11–13 only." />
+      <CardHeader title="How model v3's probabilities and thresholds were chosen" description="Chosen on days 11–13 only." />
       <CardBody className="pt-2">
         <dl className="grid gap-x-6 gap-y-3 text-[13px] md:grid-cols-2">
           <div><dt className="text-xs text-muted">Calibration</dt><dd className="font-medium capitalize">{p.calibration}</dd>
@@ -424,7 +424,7 @@ function Choices({ data }: { data: V3Summary }) {
             <dd className="tabular font-medium">{fmt.int(p.point.total_cost)}, {p.point.fraud_allowed} frauds let through, {p.point.legit_blocked} wrongful blocks</dd></div>
           <div><dt className="text-xs text-muted">Baselines on days 11–13</dt>
             <dd className="tabular text-secondary">block nothing {fmt.money(p.baselines.block_nothing)} · review everything {fmt.int(p.baselines.review_everything)}
-              {p.baselines.v2_deployed != null && <> · V2 deployed {fmt.int(p.baselines.v2_deployed)}</>}</dd></div>
+              {p.baselines.v2_deployed != null && <> · model v2 deployed {fmt.int(p.baselines.v2_deployed)}</>}</dd></div>
         </dl>
       </CardBody>
     </Card>
@@ -475,7 +475,7 @@ function RetrainingCard({ gate }: { gate: RetrainingGate }) {
   )
 }
 
-function Body({ data }: { data: V3Summary }) {
+function Body({ data }: { data: FinalModelSummary }) {
   return (
     <div className="space-y-4">
       <History data={data} />
@@ -494,18 +494,18 @@ function Body({ data }: { data: V3Summary }) {
 
 const TABS = [
   { id: 'v3', label: 'Version 3 (current)' },
-  { id: 'v2', label: 'V2 study (superseded)' },
+  { id: 'v2', label: 'Model v2 study (superseded)' },
 ] as const
 
 export default function ModelLab() {
   const [params, setParams] = useSearchParams()
   const view = params.get('view') === 'v2' ? 'v2' : 'v3'
-  const query = useQuery({ queryKey: ['results-v3'], queryFn: api.v3, staleTime: Infinity })
+  const query = useQuery({ queryKey: ['results-final-model'], queryFn: api.finalModel, staleTime: Infinity })
 
   return (
     <>
       <PageHeader title="Model lab"
-        description="How V3 was chosen: every model under one protocol, the one-time held-out test against V2, and how the project got from V1 to V3." />
+        description="How model v3 was chosen: every model under one protocol, the one-time held-out test against model v2, and how the project got from model v1 to model v3." />
       <div className="mb-4 inline-flex rounded-md border bg-surface p-0.5" role="tablist" aria-label="Which results">
         {TABS.map((tab) => (
           <button key={tab.id} role="tab" aria-selected={view === tab.id} onClick={() => setParams(tab.id === 'v3' ? {} : { view: tab.id })}
@@ -514,10 +514,10 @@ export default function ModelLab() {
           </button>
         ))}
       </div>
-      {view === 'v2' ? <V2Study /> : (
+      {view === 'v2' ? <EvaluationStudy /> : (
         <Async query={query} rows={8}>
           {(data) => data.available ? <Body data={data} />
-            : <Note tone="warning">Result sections are missing ({data.missing_sections?.join(', ')}). Run scripts/v3_phase1.py compare, v3_phase2.py and v3_phase3.py.</Note>}
+            : <Note tone="warning">Result sections are missing ({data.missing_sections?.join(', ')}). Run scripts/model_comparison.py compare, calibration_and_thresholds.py and final_test.py.</Note>}
         </Async>
       )}
     </>

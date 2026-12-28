@@ -6,12 +6,15 @@
 //     node scripts/screenshots.mjs
 //
 // It signs in as the admin, replays some of the live feed so the pages have
-// data, makes a few review decisions, and captures each page.
+// data, makes a few review decisions, sends the demo payments through the
+// decisions API, and captures each page and the demo payments app.
 //
 // Start the API in demo mode, so the login page shows the demo accounts:
 //     FRAUD_DEMO_MODE=true uvicorn fraud.service.app:app --port 8000
+// and the demo app on port 5174:
+//     python -m http.server 5174 --bind 127.0.0.1 --directory demo-app
 
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import puppeteer from 'puppeteer-core'
@@ -20,6 +23,9 @@ const BASE = process.env.DASHBOARD_URL || 'http://localhost:5173'
 const BROWSER = process.env.BROWSER_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '../../docs/screenshots')
 const STREAM_ROWS = Number(process.env.STREAM_ROWS || 700)
+const DEMO_APP = process.env.DEMO_APP_URL || 'http://127.0.0.1:5174'
+const API_KEY = process.env.FRAUD_DEMO_API_KEY || 'fdk_demo_payments-app-local-key'
+const PRESETS = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../demo-app/presets.json'), 'utf8')).presets
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 mkdirSync(OUT, { recursive: true })
@@ -78,6 +84,31 @@ for (const [i, c] of open.slice(0, 6).entries()) {
   await api(`/cases/${c.id}/decision`, token, { action, note: action === 'decline' ? 'Recipient emptied the account immediately; customer confirmed they did not make it.' : action === 'approve' ? 'Known supplier payout, matches earlier pattern.' : 'Large amount and unclear recipient: needs a second opinion.' })
 }
 
+// Payments through the decisions API, so the business figures have data: each
+// ready-made demo payment once, and the step-up one answered with its code.
+const pay = (body, key) => page.evaluate(async (b, k, apiKey) => {
+  const r = await fetch('/api/v1/decisions', { method: 'POST', headers: { 'X-API-Key': apiKey, 'Idempotency-Key': k, 'Content-Type': 'application/json' }, body: JSON.stringify(b) })
+  return r.json()
+}, body, key, API_KEY)
+for (const [i, preset] of PRESETS.entries()) {
+  const answer = await pay({ transaction: preset.transaction, client_reference: `screenshot-${i}` }, `screenshot-${i}`)
+  if (answer.step_up?.simulated_code) {
+    await page.evaluate(async (url, code, apiKey) => {
+      await fetch('/api' + url, { method: 'POST', headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) })
+    }, answer.step_up.verify_url, answer.step_up.simulated_code, API_KEY)
+  }
+}
+
+// A policy change waiting for a second admin, and one scored batch file.
+const policy = (await api('/v1/policy', token)).active.policy
+for (const rule of policy.rules) if (rule.id === 'whole_balance_drained') rule.enabled = true
+await api('/v1/policy/proposals', token, { policy, summary: 'Step up transfers and cash-outs that empty the account' })
+const columns = ['step', 'type', 'amount', 'nameOrig', 'nameDest', 'oldbalanceOrg', 'newbalanceOrig', 'oldbalanceDest', 'newbalanceDest']
+const csv = [[...columns, 'isFraud'].join(','), ...PRESETS.map((p) => [...columns.map((c) => p.transaction[c]), p.actual_fraud].join(','))].join('\n')
+await page.evaluate(async (body, t) => {
+  await fetch('/api/v1/batch?filename=demo_payments.csv', { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'text/csv' }, body })
+}, csv, token)
+
 // 3. Pages
 await go('/', 'h1')
 await shot('02-overview')
@@ -103,6 +134,31 @@ await go('/status', 'h1')
 await shot('14-status', false)
 await go('/about', 'table')
 await shot('15-about')
+await go('/policy', 'table')
+await page.waitForFunction(() => document.body.innerText.includes('replayed transactions'), { timeout: 120000 })
+await shot('16-policy')
+await go('/batch', 'table')
+await clickText('Open')
+await page.waitForFunction(() => document.body.innerText.includes('Results CSV'), { timeout: 30000 })
+await shot('17-batch-scoring')
+await go('/reports/paysim/REPORT', 'nav[aria-label="Reports"]')
+await page.waitForFunction(() => document.querySelectorAll('main table').length > 0, { timeout: 30000 })
+await shot('18-reports', false)
+await go('/clients', 'table')
+await shot('19-api-keys', false)
+
+// The demo payments app, at phone size: a step-up from the customer's side.
+const phone = await browser.newPage()
+await phone.setViewport({ width: 480, height: 900 })
+await phone.goto(DEMO_APP, { waitUntil: 'networkidle0' })
+await phone.waitForSelector('.preset')
+await phone.evaluate(() => [...document.querySelectorAll('.preset')].find((b) => b.textContent.includes('verify')).click())
+await phone.click('#send-button')
+await phone.waitForFunction(() => !document.getElementById('screen-otp').classList.contains('hidden'), { timeout: 60000 })
+await wait(500)
+await phone.screenshot({ path: `${OUT}/20-demo-app-step-up.png` })
+console.log('saved', '20-demo-app-step-up.png')
+await phone.close()
 
 // Dark mode, two representative pages
 await page.click('button[aria-label="Switch to dark mode"]')

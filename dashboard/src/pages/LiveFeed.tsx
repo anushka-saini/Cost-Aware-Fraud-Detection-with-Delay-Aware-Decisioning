@@ -97,7 +97,7 @@ export default function LiveFeed() {
   const running = status === 'live' || status === 'paused' || status === 'connecting'
   const total = counts.ALLOW + counts.REVIEW + counts.BLOCK
 
-  // V3 has no anomaly detector in the scoring path (the autoencoder only feeds monitoring),
+  // Model v3 has no anomaly detector in the scoring path (the autoencoder only feeds monitoring),
   // so the column is shown only when the serving model sends a score.
   const showAnomaly = rows.some((row) => row.anomaly_score != null)
   return (

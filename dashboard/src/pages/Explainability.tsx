@@ -61,7 +61,7 @@ function Overall({ data }: { data: NonNullable<ExplainabilityData['global']> }) 
   const top = data.features[0]
   return (
     <Card>
-      <CardHeader title="What V3 pays attention to"
+      <CardHeader title="What model v3 pays attention to"
         description={`Average size of each input's push on the score (SHAP, in ${data.units}), on days ${data.days[0]}–${data.days[data.days.length - 1]}: all ${fmt.int(data.n_fraud)} frauds and a random ${fmt.int(data.n_legit_sample)} legitimate transactions. Longer bar, bigger influence.`}
         action={<Legend items={[{ label: 'Fraud', color: FRAUD_COLOR }, { label: 'Legitimate', color: LEGIT_COLOR }]} />} />
       <CardBody className="space-y-3 pt-2">
@@ -70,7 +70,7 @@ function Overall({ data }: { data: NonNullable<ExplainabilityData['global']> }) 
           For fraud, the strongest input is {(NAME[top.feature] ?? top.feature).toLowerCase()}. The balance mismatches are bookkeeping that PaySim's simulator produces,
           so much of what the model has learned is specific to this dataset. The time-of-day input combines the two hour features.
         </Note>
-        <p className="text-xs text-muted">Source: results/metrics.json, section v3_explainability ({data._source}).</p>
+        <p className="text-xs text-muted">Source: results/metrics.json, section explainability ({data._source}).</p>
       </CardBody>
     </Card>
   )
@@ -144,7 +144,7 @@ function ScenarioView({ scenario }: { scenario: Scenario }) {
 function Scenarios({ data }: { data: ExplainabilityData }) {
   const [params, setParams] = useSearchParams()
   if (!data.scenarios.length) {
-    return <EmptyState title="No demo scenarios" description="Run scripts/v3_explainability.py to pick them from the held-out days." />
+    return <EmptyState title="No demo scenarios" description="Run scripts/explainability.py to pick them from the held-out days." />
   }
   const current = data.scenarios.find((s) => s.id === params.get('scenario')) ?? data.scenarios[0]
   return (
@@ -167,7 +167,7 @@ function Scenarios({ data }: { data: ExplainabilityData }) {
   )
 }
 
-// Where V3 catches fraud on the held-out days (scripts/v3_breakdown.py).
+// Where model v3 catches fraud on the held-out days (scripts/breakdown_by_type_and_amount.py).
 const TYPE_NAME: Record<string, string> = {
   CASH_IN: 'Cash-in', CASH_OUT: 'Cash-out', DEBIT: 'Debit', PAYMENT: 'Payment', TRANSFER: 'Transfer',
 }
@@ -205,7 +205,7 @@ function BreakdownTable({ title, rows, groupLabel }: { title: string; rows: Brea
 function Breakdown({ data }: { data: NonNullable<ExplainabilityData['breakdown']> }) {
   return (
     <Card>
-      <CardHeader title={`Where V3 catches fraud: days ${data.days[0]}–${data.days[data.days.length - 1]}`}
+      <CardHeader title={`Where model v3 catches fraud: days ${data.days[0]}–${data.days[data.days.length - 1]}`}
         description={`${fmt.int(data.n_rows)} held-out transactions, ${data.n_fraud} fraud, split by type and by amount. This describes the existing held-out result; nothing was tuned.`} />
       <CardBody className="space-y-5 pt-2">
         <BreakdownTable title="By transaction type" rows={data.by_type} groupLabel={(r) => TYPE_NAME[r.group] ?? r.group} />
@@ -232,7 +232,7 @@ export default function Explainability() {
           <div className="space-y-4">
             <Scenarios data={data} />
             {data.global ? <Overall data={data.global} />
-              : <Note tone="warning">The overall importance has not been computed. Run scripts/v3_explainability.py.</Note>}
+              : <Note tone="warning">The overall importance has not been computed. Run scripts/explainability.py.</Note>}
             {data.breakdown && <Breakdown data={data.breakdown} />}
           </div>
         )}
