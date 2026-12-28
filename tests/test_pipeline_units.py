@@ -1,4 +1,4 @@
-"""Unit tests for the V4 pipeline pieces: configs, the reproduction
+"""Unit tests for the pipeline pieces: configs, the reproduction
 comparator, the rule engine, the dataset adapters and the past-only
 features. None of them needs data on disk."""
 
@@ -24,7 +24,7 @@ def test_every_config_loads():
         assert days == sorted(days)
 
 
-def test_paysim_config_is_the_v3_protocol():
+def test_paysim_config_is_the_recorded_protocol():
     from fraud import tuning
     from fraud.data import DENSE_DAYS, SPLITS, TARGET
     config = load_config("paysim")
@@ -134,7 +134,7 @@ class FakeConfig(dict):
         return Path(path)
 
 
-def test_paysim_adapter_matches_v3_day_buckets():
+def test_paysim_adapter_matches_feature_day_buckets():
     from fraud.adapters.paysim import PaySimAdapter
     from fraud.features import day_bucket
     raw = pd.DataFrame({"step": [1, 23, 24, 25, 100], "type": ["PAYMENT", "TRANSFER", "CASH_OUT", "DEBIT", "CASH_IN"],

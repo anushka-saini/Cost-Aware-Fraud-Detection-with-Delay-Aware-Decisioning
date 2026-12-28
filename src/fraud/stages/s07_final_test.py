@@ -9,8 +9,8 @@ condition with a paired bootstrap, and writes ``results/<ds>/final_test.json``.
 If that file exists the stage refuses to run: nothing is tuned or tried
 again after the test.
 
-Frozen mode (PaySim): V3's held-out test already ran on 6 Nov 2026 and is
-never run again. The stage rebuilds the same numbers from V3's saved models
+Frozen mode (PaySim): model v3's held-out test already ran on 6 Nov 2026 and is
+never run again. The stage rebuilds the same numbers from model v3's saved models
 and stage 06's (reproduced) calibrator and checks them against the record.
 It writes no final-test file and changes nothing in the record.
 """
@@ -121,7 +121,7 @@ def run(ctx):
                   **scored(y, raw_c, probs_c, amounts, t_c["t_review"], t_c["t_block"])}
     costs_c = row_costs(y, probs_c, amounts, t_c["t_review"], t_c["t_block"])
 
-    # The incumbent: a model (PaySim: V2 as deployed) or the best rule from stage 04.
+    # The incumbent: a model (PaySim: model v2 as deployed) or the best rule from stage 04.
     baselines_section = ctx.section("baselines")
     rules = rule_set(config)
     test_rules = rule_frame(config, ["test"])
@@ -183,7 +183,7 @@ def run(ctx):
     if config.frozen:
         from fraud.pipeline.reproduce import compare
         record = ctx.legacy_record()
-        reproduction = {"v3_held_out": compare(record["v3_held_out"], payload, aliases=HELD_OUT_ALIASES),
+        reproduction = {"final_test": compare(record["final_test"], payload, aliases=HELD_OUT_ALIASES),
                         "rule_baselines": compare(record["rule_baselines"], rules_payload, aliases=RULE_ALIASES)}
         ctx.record("final_test_reproduction", payload)
         ctx.record("reproduction_07", reproduction)
@@ -211,7 +211,7 @@ def write_report(ctx, payload):
     m = payload["rules_on_test"]["model_reference"]["test"]
     rule_rows.append([c["model"], "model", m["total_cost"], m["fraud_allowed"], fmt(m["recall"], "pct"),
                       fmt(m["review_rate"], "pct"), fmt(m["block_rate"], "pct")])
-    frozen_note = ("\n\n*PaySim: this is V3's one-time held-out test (run once, 6 Nov 2026), rebuilt from the saved models to "
+    frozen_note = ("\n\n*PaySim: this is model v3's one-time held-out test (run once, 6 Nov 2026), rebuilt from the saved models to "
                    "check the pipeline reproduces it. It was not run again as a test and nothing was chosen from it.*"
                    if ctx.config.frozen else "")
     body = [

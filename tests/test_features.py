@@ -3,10 +3,10 @@ import pandas as pd
 import pytest
 
 from fraud.features import (
-    FEATURES_V1,
-    FEATURES_V2,
-    FEATURES_V3,
+    LEAK_FREE_FEATURES,
     NO_PREVIOUS_TRANSACTION,
+    ORIGINAL_FEATURES,
+    RECIPIENT_PROFILE_FEATURES,
     build_feature_frame,
     compute_online_features,
     destination_history_features,
@@ -88,8 +88,8 @@ def test_balance_and_time_features(raw):
     # Hour of day wraps every 24 steps.
     assert f.loc[0, "hour_sin"] == pytest.approx(f.loc[4, "hour_sin"])
     assert f.loc[0, "hour_cos"] == pytest.approx(f.loc[4, "hour_cos"])
-    assert set(FEATURES_V1) <= set(f.columns) and set(FEATURES_V2) <= set(f.columns)
-    assert not f[FEATURES_V2].isna().any().any()
+    assert set(ORIGINAL_FEATURES) <= set(f.columns) and set(LEAK_FREE_FEATURES) <= set(f.columns)
+    assert not f[LEAK_FREE_FEATURES].isna().any().any()
 
 
 def test_online_features_match_batch_features():
@@ -118,7 +118,7 @@ def test_online_features_match_batch_features():
             old_balance_destination=row["oldbalanceDest"], new_balance_destination=row["newbalanceDest"],
             history_steps=past_steps, history_amounts=past_amounts,
         )
-        for column in FEATURES_V2:
+        for column in LEAK_FREE_FEATURES:
             assert float(online[column]) == pytest.approx(float(batch.loc[i, column]), rel=1e-9, abs=1e-9), column
         past_steps.append(row["step"])
         past_amounts.append(row["amount"])
@@ -137,10 +137,10 @@ def test_to_model_frame_enforces_columns_and_order():
     row = compute_online_features(step=3, type="TRANSFER", amount=5.0, old_balance_origin=5.0,
                                   new_balance_origin=0.0, old_balance_destination=0.0,
                                   new_balance_destination=0.0)
-    frame = to_model_frame([row], FEATURES_V2)
-    assert list(frame.columns) == FEATURES_V2
+    frame = to_model_frame([row], LEAK_FREE_FEATURES)
+    assert list(frame.columns) == LEAK_FREE_FEATURES
     with pytest.raises(KeyError):
-        to_model_frame([row], FEATURES_V1)  # the hourly totals are not available online
+        to_model_frame([row], ORIGINAL_FEATURES)  # the hourly totals are not available online
 
 
 def test_recipient_profile_features(raw):
@@ -164,5 +164,5 @@ def test_online_recipient_profile_matches_batch(raw):
             history_steps=earlier["step"].tolist(), history_amounts=earlier["amount"].tolist(),
             history_types=earlier["type"].tolist(),
         )
-        for column in FEATURES_V3:
+        for column in RECIPIENT_PROFILE_FEATURES:
             assert float(online[column]) == pytest.approx(float(batch.loc[i, column])), (i, column)

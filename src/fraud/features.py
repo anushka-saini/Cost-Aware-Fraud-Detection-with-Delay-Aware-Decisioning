@@ -41,18 +41,18 @@ RECIPIENT_PROFILE = ["recipient_transfer_share", "recipient_hours_since_previous
 NO_PREVIOUS_TRANSACTION = -1.0   # value of recipient_hours_since_previous for a first transaction
 
 # v1: the original 17 features, in the order the saved models were trained on.
-FEATURES_V1 = ["amount", *DESTINATION_HISTORY, *BALANCE, *LEGACY_HOURLY, *TYPE_COLUMNS]
+ORIGINAL_FEATURES = ["amount", *DESTINATION_HISTORY, *BALANCE, *LEGACY_HOURLY, *TYPE_COLUMNS]
 # v2: leak-free. The hourly totals are replaced by the hour of day.
-FEATURES_V2 = ["amount", *DESTINATION_HISTORY, *BALANCE, *TIME_OF_DAY, *TYPE_COLUMNS]
+LEAK_FREE_FEATURES = ["amount", *DESTINATION_HISTORY, *BALANCE, *TIME_OF_DAY, *TYPE_COLUMNS]
 # v2 without the balance features (simulator-artefact check).
-FEATURES_V2_NO_BALANCE = [f for f in FEATURES_V2 if f not in BALANCE]
+LEAK_FREE_FEATURES_NO_BALANCE = [f for f in LEAK_FREE_FEATURES if f not in BALANCE]
 
 # v3: v2 plus the recipient profile.
-FEATURES_V3 = [*FEATURES_V2, *RECIPIENT_PROFILE]
-FEATURES_V3_NO_BALANCE = [f for f in FEATURES_V3 if f not in BALANCE]
+RECIPIENT_PROFILE_FEATURES = [*LEAK_FREE_FEATURES, *RECIPIENT_PROFILE]
+RECIPIENT_PROFILE_FEATURES_NO_BALANCE = [f for f in RECIPIENT_PROFILE_FEATURES if f not in BALANCE]
 
-FEATURE_SETS = {"v1": FEATURES_V1, "v2": FEATURES_V2, "v2_no_balance": FEATURES_V2_NO_BALANCE,
-                "v3": FEATURES_V3, "v3_no_balance": FEATURES_V3_NO_BALANCE}
+FEATURE_SETS = {"v1": ORIGINAL_FEATURES, "v2": LEAK_FREE_FEATURES, "v2_no_balance": LEAK_FREE_FEATURES_NO_BALANCE,
+                "v3": RECIPIENT_PROFILE_FEATURES, "v3_no_balance": RECIPIENT_PROFILE_FEATURES_NO_BALANCE}
 
 BINARY_FEATURES = {"destination_is_first_transaction", "destination_balance_is_zero", *TYPE_COLUMNS}
 

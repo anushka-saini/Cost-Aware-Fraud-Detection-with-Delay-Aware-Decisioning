@@ -1,4 +1,4 @@
-"""Compare a recomputed result with the frozen V3 record, number by number.
+"""Compare a recomputed result with the frozen model v3 record, number by number.
 
 ``compare`` walks every leaf of the recorded section. Numbers must agree to
 within ``tolerance`` (absolute), counts and yes/no values exactly, and
@@ -14,7 +14,7 @@ from collections.abc import Mapping
 
 TOLERANCE = 1e-6
 
-# Prose written by the V3 scripts: explanations, not results.
+# Prose written by the model v3 scripts: explanations, not results.
 PROSE_KEYS = {
     "note", "notes", "question", "definition", "data", "evaluated_on", "lightgbm_settings",
     "significance_rule", "stacking_note", "cost_note", "threshold_rule", "decision_rule", "verdict",

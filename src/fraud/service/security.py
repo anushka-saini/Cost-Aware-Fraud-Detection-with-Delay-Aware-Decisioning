@@ -78,12 +78,21 @@ admin_only = require_role("admin")
 
 
 def ensure_default_users(db: Session):
-    """Create the demo analyst and admin accounts if no users exist yet."""
-    if db.scalar(select(User).limit(1)) is not None:
-        return
+    """Create the demo accounts on first start: an analyst, an admin and a
+    second admin (the approver) for two-person policy changes.
+
+    A database that already has users only gets the approver added, so an
+    older installation gains it without its own accounts being touched.
+    """
     settings = get_service_settings()
-    db.add_all([
-        User(username=settings.admin_username, password_hash=hash_password(settings.admin_password), role="admin"),
-        User(username=settings.analyst_username, password_hash=hash_password(settings.analyst_password), role="analyst"),
-    ])
-    db.commit()
+    accounts = [(settings.admin_username, settings.admin_password, "admin"),
+                (settings.analyst_username, settings.analyst_password, "analyst"),
+                (settings.approver_username, settings.approver_password, "admin")]
+    if db.scalar(select(User).limit(1)) is not None:
+        accounts = accounts[2:]
+    existing = set(db.scalars(select(User.username)))
+    added = [User(username=name, password_hash=hash_password(password), role=role)
+             for name, password, role in accounts if name not in existing]
+    if added:
+        db.add_all(added)
+        db.commit()

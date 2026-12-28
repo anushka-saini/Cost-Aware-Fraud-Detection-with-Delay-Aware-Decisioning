@@ -99,6 +99,35 @@ def test_visitor_work_is_cleared_after_a_day(demo_on):
                (users, versions, reports)
 
 
+
+def test_the_reset_clears_decisions_and_restores_the_starting_policy(demo_on, admin, approver):
+    from fraud.service.settings import DEMO_API_KEY
+    with database.SessionLocal() as s:
+        demo.reset_if_due(s)
+        started = demo.last_reset(s)
+    policy = demo_on.get("/v1/policy", headers=admin).json()["active"]["policy"]
+    policy["lists"]["blocked_recipients"] = ["C_VISITOR"]
+    version = demo_on.post("/v1/policy/proposals", json={"policy": policy, "summary": "a visitor's rule"},
+                           headers=admin).json()["version"]
+    demo_on.post(f"/v1/policy/proposals/{version}/approve", json={"note": "approved"}, headers=approver)
+    txn = {"step": 350, "type": "PAYMENT", "amount": 10.0, "nameDest": "C_VISITOR", "oldbalanceOrg": 100.0,
+           "newbalanceOrig": 90.0, "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
+    assert demo_on.post("/v1/decisions", json={"transaction": txn},
+                        headers={"X-API-Key": DEMO_API_KEY, "Idempotency-Key": "v1"}).json()["decision"] == "BLOCK"
+
+    with database.SessionLocal() as s:
+        assert demo.reset_if_due(s, started + timedelta(hours=25)) is True
+        assert count(s, database.PaymentDecision) == 0 and count(s, database.StepUpChallenge) == 0
+        assert [(v.id, v.status) for v in s.scalars(select(database.PolicyVersion))] == [(1, "active")]
+        assert count(s, database.ApiClient) == 1                  # the demo app's key keeps working
+    assert demo_on.get("/v1/policy", headers=admin).json()["active"]["version"] == 1
+
+
+def test_api_keys_cannot_be_changed_in_the_demo(demo_on, admin):
+    assert demo_on.post("/v1/clients", json={"name": "visitor-app"}, headers=admin).status_code == 403
+    assert demo_on.post("/v1/clients/1/revoke", headers=admin).status_code == 403
+    assert demo_on.post("/v1/clients/1/rotate", headers=admin).status_code == 403
+
 def test_no_reset_outside_demo_mode(client):
     assert get_service_settings().demo_mode is False
     add_visitor_work()

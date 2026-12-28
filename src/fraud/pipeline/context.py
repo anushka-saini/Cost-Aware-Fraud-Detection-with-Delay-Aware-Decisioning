@@ -6,7 +6,7 @@ Outputs of a dataset ``<ds>``:
 * ``reports/<ds>/NN_<stage>.md``  the stage's short write-up (and ``figures/``)
 * ``models/runs/<ds>/``           fitted models and score arrays (not in git)
 
-PaySim's V1-V3 record (``results/metrics.json``) is read, never written.
+PaySim's models v1-v3 record (``results/metrics.json``) is read, never written.
 """
 
 from __future__ import annotations
@@ -118,7 +118,7 @@ class StageContext:
         return metrics[name]
 
     def legacy_record(self) -> dict:
-        """The frozen V1-V3 record (PaySim only)."""
+        """The frozen models v1-v3 record (PaySim only)."""
         path = self.config.resolve(self.config["frozen"]["record"])
         return json.loads(path.read_text(encoding="utf-8"))
 

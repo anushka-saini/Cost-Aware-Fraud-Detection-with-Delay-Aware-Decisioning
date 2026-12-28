@@ -30,10 +30,10 @@ def _jsonable(value):
 
 
 def metrics_path(dataset: str | None = None) -> Path:
-    """``results/metrics.json`` (the V1-V3 PaySim record) or ``results/<dataset>/metrics.json``.
+    """``results/metrics.json`` (the models v1-v3 PaySim record) or ``results/<dataset>/metrics.json``.
 
     The pipeline's per-dataset files move with ``FRAUD_OUTPUT_ROOT`` (tests
-    run the whole pipeline in a temporary folder); the V1-V3 record never does.
+    run the whole pipeline in a temporary folder); the models v1-v3 record never does.
     """
     if dataset is None:
         return get_settings().results / "metrics.json"
@@ -49,7 +49,7 @@ def load_metrics(dataset: str | None = None) -> dict:
 def record(section: str, payload: dict, source: str, dataset: str | None = None) -> dict:
     """Replace ``section`` in the metrics file with ``payload`` and note its source.
 
-    Without ``dataset`` this is the V1-V3 record, results/metrics.json. The
+    Without ``dataset`` this is the models v1-v3 record, results/metrics.json. The
     pipeline always passes a dataset, so it never writes that file.
     """
     path = metrics_path(dataset)

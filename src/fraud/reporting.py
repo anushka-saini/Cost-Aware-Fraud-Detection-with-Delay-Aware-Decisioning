@@ -55,12 +55,12 @@ def build_summary(deployed_family: str = "lightgbm") -> dict:
     """Old-versus-new comparison plus the supporting experiments, or which
     sections are missing when the scripts have not been run."""
     metrics = load_metrics()
-    needed = ["phase2_final"]
+    needed = ["leak_free_features_final"]
     missing = [s for s in needed if s not in metrics]
     if missing:
         return {"available": False, "missing_sections": missing}
 
-    final = metrics["phase2_final"]
+    final = metrics["leak_free_features_final"]
     out = {
         "available": True,
         "split": final["split"], "n_rows": final["n_rows"], "n_fraud": final["n_fraud"],
@@ -72,50 +72,50 @@ def build_summary(deployed_family: str = "lightgbm") -> dict:
         "paired_tests": final["paired_bootstrap_ensemble"],
     }
 
-    phase1 = metrics.get("phase1_final")
-    if phase1:
+    original = metrics.get("original_features_final")
+    if original:
         out["same_features_honest_protocol"] = [
             {"key": k, "label": f["label"], "pr_auc": f["ensemble"]["pr_auc"], "ci_low": f["ensemble"]["ci_low"],
              "ci_high": f["ensemble"]["ci_high"], **{p: f["ensemble"]["operating_points"]["robust"][p] for p in POINT_KEYS}}
-            for k, f in phase1["families"].items()]
+            for k, f in original["families"].items()]
 
-    ablation = metrics.get("phase3_balance_ablation")
+    ablation = metrics.get("balance_feature_study")
     if ablation:
         out["balance_ablation"] = {k: ablation[k] for k in ("removed_features", "with_balance_features",
                                                             "without_balance_features",
                                                             "pr_auc_difference_without_minus_with")}
 
-    phase4 = metrics.get("phase4_final")
-    if phase4:
-        hybrid = phase4["hybrid"]
+    ae = metrics.get("autoencoder_final")
+    if ae:
+        hybrid = ae["hybrid"]
         point = hybrid["ensemble"]["operating_points"]["robust"]
         out["deep_learning"] = {
-            "autoencoder": {"seed_42": {k: phase4["autoencoder"]["seed_42"][k] for k in
+            "autoencoder": {"seed_42": {k: ae["autoencoder"]["seed_42"][k] for k in
                                         ("pr_auc", "ci_low", "ci_high", "share_of_fraud_in_top_1pct",
                                          "share_of_fraud_in_top_5pct")},
-                            "seeds": phase4["autoencoder"]["seeds"], "base_rate": phase4["autoencoder"]["base_rate"]},
+                            "seeds": ae["autoencoder"]["seeds"], "base_rate": ae["autoencoder"]["base_rate"]},
             "hybrid": {"label": hybrid["label"], "pr_auc": hybrid["ensemble"]["pr_auc"],
                        "ci_low": hybrid["ensemble"]["ci_low"], "ci_high": hybrid["ensemble"]["ci_high"],
                        "seed_mean": hybrid["seed_summary"]["pr_auc"]["mean"],
                        "seed_std": hybrid["seed_summary"]["pr_auc"]["std"], **{k: point[k] for k in POINT_KEYS}},
-            "hybrid_minus_supervised": phase4["hybrid_minus_supervised"],
-            "supervised_blind_spot": phase4["supervised_blind_spot"],
+            "hybrid_minus_supervised": ae["hybrid_minus_supervised"],
+            "supervised_blind_spot": ae["supervised_blind_spot"],
         }
 
-    rolling = metrics.get("phase5_rolling")
+    rolling = metrics.get("rolling_retraining")
     if rolling:
         out["rolling"] = {k: rolling[k] for k in ("design", "by_delay", "delay_effect", "champion_challenger",
                                                   "anomaly_only_daily_pr_auc")}
-    if "phase5_fallback" in metrics:
-        out["fallback"] = {k: metrics["phase5_fallback"][k] for k in
+    if "stale_model_fallback" in metrics:
+        out["fallback"] = {k: metrics["stale_model_fallback"][k] for k in
                            ("rule", "fallback_off", "fallback_on", "extra_cost", "extra_legit_reviewed",
                             "fraud_rescued_from_allow")}
-    monitoring = metrics.get("phase6_monitoring")
+    monitoring = metrics.get("monitoring")
     if monitoring:
         out["stress_test"] = monitoring["stress_test"]
         out["alert_rules"] = monitoring["alert_rules"]
-    if "phase7_latency" in metrics:
-        out["latency"] = {k: metrics["phase7_latency"][k] for k in ("endpoint", "setup", "sequential", "concurrent")}
+    if "api_latency_previous" in metrics:
+        out["latency"] = {k: metrics["api_latency_previous"][k] for k in ("endpoint", "setup", "sequential", "concurrent")}
     return out
 
 
@@ -123,7 +123,7 @@ def build_summary(deployed_family: str = "lightgbm") -> dict:
 # Version 3 (the Model lab page)
 # ---------------------------------------------------------------------------
 
-V3_SECTIONS = ["v3_validation", "v3_phase2_decisions", "v3_held_out"]
+FINAL_MODEL_SECTIONS = ["model_comparison", "calibration_and_thresholds", "final_test"]
 KIND = {"logreg": "linear", "random_forest": "trees", "lightgbm": "trees", "catboost": "trees", "xgboost": "trees",
         "lightgbm_v2_settings": "trees", "v2_deployed": "trees", "mlp": "neural", "resnet": "neural",
         "ft_transformer": "neural", "tabm": "neural", "autoencoder": "no labels", "stacked": "ensemble"}
@@ -151,21 +151,21 @@ def _leaderboard_row(key: str, row: dict) -> dict:
     }
 
 
-def build_v3_summary() -> dict:
-    """Leaderboard, Phase 2 choices, the held-out result, the V1 -> V2 -> V3
-    history and the curves, all read from results/metrics.json."""
+def build_final_model_summary() -> dict:
+    """Leaderboard, calibration and threshold choices, the held-out result, the history of
+    models v1, v2 and v3 and the curves, all read from results/metrics.json."""
     metrics = load_metrics()
-    missing = [s for s in V3_SECTIONS if s not in metrics]
+    missing = [s for s in FINAL_MODEL_SECTIONS if s not in metrics]
     if missing:
         return {"available": False, "missing_sections": missing}
 
-    validation, phase2, held = (metrics[s] for s in V3_SECTIONS)
-    v3_key = validation["proposed_v3"]
+    validation, decisions, held = (metrics[s] for s in FINAL_MODEL_SECTIONS)
+    final_model_key = validation["proposed_v3"]
     point_keys = ("t_review", "t_block", "total_cost", "fraud_allowed", "legit_reviewed_pct", "legit_blocked",
                   "block_precision", "block_recall")
 
     history = []
-    v1 = metrics.get("v1_reported")
+    v1 = metrics.get("first_results")
     if v1:
         old = v1["models"][v1["deployed"]]
         history.append({"version": "V1", "model": old["label"], "pr_auc": old["pr_auc"], "ci_low": old["ci_low"],
@@ -180,24 +180,24 @@ def build_v3_summary() -> dict:
                         "note": "held-out days scored once, after every choice was made on earlier days",
                         "source": held["_source"]})
 
-    curves = metrics.get("v3_curves")
+    curves = metrics.get("pr_roc_curves")
     rules = metrics.get("rule_baselines")
     gate = metrics.get("retraining_gate")
     return {
         "available": True,
-        "v3_key": v3_key,
+        "final_model_key": final_model_key,
         "validation": {
             "evaluated_on": validation["evaluated_on"], "significance_rule": validation["significance_rule"],
             "stacking_note": validation["stacking_note"], "setup": validation["setup"],
             "leaderboard": [_leaderboard_row(k, r) for k, r in validation["leaderboard"].items()],
         },
-        "phase2": {
-            "calibration": phase2["calibration"]["method"],
-            "isotonic_rejected_because": phase2["calibration"].get("isotonic_rejected_because"),
-            "threshold_rule": phase2["threshold_rule"],
-            "point": {k: phase2["safe_point"][k] for k in point_keys},
-            "odds_factor_to_cliff": phase2["cliff_safe"]["odds_factor_to_cliff"],
-            "baselines": {k: phase2["baselines"][k]["total_cost"] for k in phase2["baselines"]},
+        "decisions": {
+            "calibration": decisions["calibration"]["method"],
+            "isotonic_rejected_because": decisions["calibration"].get("isotonic_rejected_because"),
+            "threshold_rule": decisions["threshold_rule"],
+            "point": {k: decisions["safe_point"][k] for k in point_keys},
+            "odds_factor_to_cliff": decisions["cliff_safe"]["odds_factor_to_cliff"],
+            "baselines": {k: decisions["baselines"][k]["total_cost"] for k in decisions["baselines"]},
         },
         "held_out": {
             "days": held["days"], "n_rows": held["n_rows"], "n_fraud": held["n_fraud"],
@@ -217,6 +217,6 @@ def build_v3_summary() -> dict:
                                                                "best_rule_chosen_by", "v3", "caveat")},
         "retraining": None if not gate else {"latest": gate["latest"], "runs_in_log": gate["runs_in_log"],
                                              "gate_rule": gate["gate_rule"]},
-        "sources": {s: metrics[s]["_source"] for s in [*V3_SECTIONS, "v3_curves", "v1_reported", "rule_baselines",
+        "sources": {s: metrics[s]["_source"] for s in [*FINAL_MODEL_SECTIONS, "pr_roc_curves", "first_results", "rule_baselines",
                                                        "retraining_gate"] if s in metrics},
     }

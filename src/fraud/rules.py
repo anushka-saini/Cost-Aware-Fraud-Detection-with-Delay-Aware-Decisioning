@@ -7,7 +7,7 @@ are fraud (80% with costs 1 and 5); otherwise REVIEW. A rule with a
 ``{cut_off}`` placeholder gets its cut-off from a search on the design days.
 The engine combines rules: each transaction gets the highest tier any rule gives.
 
-This is the method of ``scripts/rule_baselines.py`` (V3's rule baselines),
+This is the method of ``scripts/rule_baselines.py`` (model v3's rule baselines),
 with the rules moved into ``configs/<dataset>.yaml``.
 """
 

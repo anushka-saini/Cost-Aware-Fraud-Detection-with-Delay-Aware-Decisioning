@@ -3,9 +3,9 @@
 Everything that was a number here (folds, seeds, trial budgets, search
 spaces, the networks' sampling shares) now comes from the dataset config,
 ``configs/<dataset>.yaml``. The module-level names below are PaySim's
-values, kept so the V3 scripts in ``archive/`` still run unchanged.
+values, kept so the model v3 scripts in ``archive/`` still run unchanged.
 
-How the days are used (PaySim, V3):
+How the days are used (PaySim, model v3):
 
 * Hyperparameters: two time-ordered folds inside days 5-10
   (train 5-7 -> validate 8-10, and train 5-8 -> validate 9-10).

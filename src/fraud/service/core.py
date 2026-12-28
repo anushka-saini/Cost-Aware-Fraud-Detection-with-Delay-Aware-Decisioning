@@ -49,6 +49,16 @@ def get_scorer() -> Scorer:
     return state.scorer
 
 
+def warm_up(scorer: Scorer):
+    """Explain one made-up payment, so SHAP is imported and the explainers
+    are built at startup rather than during the first flagged payment
+    (which then took about ten seconds)."""
+    features = compute_online_features(history_steps=[], history_amounts=[], step=1, type="PAYMENT", amount=1.0,
+                                       old_balance_origin=1.0, new_balance_origin=0.0, old_balance_destination=0.0,
+                                       new_balance_destination=1.0)
+    scorer.top_reasons(to_model_frame([features], scorer.base_columns))
+
+
 ACTIVE_VERSION_CHECK_SECONDS = 10
 
 
@@ -144,7 +154,7 @@ def _reasons(scorer: Scorer, row: pd.DataFrame, scored) -> list[str]:
 
 
 def _record(db: Session, scorer: Scorer, row: pd.DataFrame, scored, *, amount: float, features: dict,
-            transaction: Transaction | None, actor: str, reasons: list[str]) -> Assessment:
+            transaction: Transaction | None, actor: str, reasons: list[str], open_case: bool = True) -> Assessment:
     tier = scored["tier"]
     if scored["fallback_applied"]:
         reasons = ["this transaction looking unlike ordinary traffic (the fraud model's labels are out of date, "
@@ -160,7 +170,7 @@ def _record(db: Session, scorer: Scorer, row: pd.DataFrame, scored, *, amount: f
     )
     assessment.model_stale = bool(scored["model_stale"])      # not stored: derivable from the model version
     db.add(assessment)
-    if tier == "REVIEW":
+    if tier == "REVIEW" and open_case:
         db.flush()
         db.add(AnalystCase(assessment_id=assessment.id, amount=float(amount),
                            fraud_probability=assessment.fraud_probability))
@@ -173,9 +183,12 @@ def _record(db: Session, scorer: Scorer, row: pd.DataFrame, scored, *, amount: f
 
 
 def score_raw(db: Session, txn: dict, *, source: str = "scored", true_label: int | None = None,
-              actor: str = "scoring-api") -> Assessment:
+              actor: str = "scoring-api", open_case: bool = True) -> Assessment:
     """Score a raw transaction: look up the recipient's history, compute the
-    features, score, then store the transaction so it becomes history."""
+    features, score, then store the transaction so it becomes history.
+
+    A REVIEW-tier result opens an analyst case unless ``open_case`` is False
+    (the decisions API asks the customer for a one-time code first)."""
     scorer = get_scorer()
     steps, amounts = SqlHistoryStore(db).get(txn["nameDest"])
     features = compute_online_features(
@@ -195,7 +208,7 @@ def score_raw(db: Session, txn: dict, *, source: str = "scored", true_label: int
     db.add(transaction)
     db.flush()
     return _record(db, scorer, row, scored, amount=txn["amount"], features=features, transaction=transaction,
-                   actor=actor, reasons=reasons)
+                   actor=actor, reasons=reasons, open_case=open_case)
 
 
 def score_features(db: Session, payload: dict, actor: str = "scoring-api") -> Assessment:
@@ -219,7 +232,7 @@ def assessment_response(a: Assessment, extra: dict | None = None) -> dict:
         "thresholds_used": {"t_review": a.t_review, "t_block": a.t_block},
         "model": {"name": a.model_name, "version": a.model_version},
         # Always present so clients see the same shape for every model. A model
-        # without an anomaly detector (V3) sends anomaly_score = null.
+        # without an anomaly detector (model v3) sends anomaly_score = null.
         "anomaly_score": a.anomaly_score,
         "supervised_tier": a.supervised_tier or a.tier,
         "model_stale": bool(getattr(a, "model_stale", a.fallback_applied)),

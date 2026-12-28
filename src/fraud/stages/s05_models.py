@@ -11,10 +11,10 @@ Research mode (a new dataset):
 The test period is never loaded. A family whose saved run matches the
 current config is reused, so a long search can be resumed.
 
-Frozen mode (PaySim, V3): nothing is tuned or refitted except the two
+Frozen mode (PaySim, model v3): nothing is tuned or refitted except the two
 deterministic LightGBM refits the reproduction gate asks for. Every model's
-days 11-13 scores are recomputed from V3's saved models and checked against
-the scores V3 saved; then the same comparison code rebuilds V3's leaderboard,
+days 11-13 scores are recomputed from model v3's saved models and checked against
+the scores model v3 saved; then the same comparison code rebuilds model v3's leaderboard,
 which is checked number by number against the record.
 """
 
@@ -39,7 +39,7 @@ SECTIONS = ["models", "folds", "periods", "seeds", "statistics", "decisions", "c
 UPSTREAM = ["splits", "features"]
 SEARCH_PERIODS = ["train", "tune", "calibrate"]
 
-# Recorded V3 key -> the pipeline's name for it.
+# Recorded model v3 key -> the pipeline's name for it.
 ALIASES = {
     "main_lightgbm": "reference_model", "tuning_vs_v2_settings": "reference_vs_simpler", "proposed_v3": "proposed",
     "proposed_v3_vs_v2_deployed": "proposed_vs_baseline", "day_13": "check_day",
@@ -145,7 +145,7 @@ def run_research(ctx):
 
 
 # ---------------------------------------------------------------------------
-# Frozen mode (PaySim V3)
+# Frozen mode (PaySim model v3)
 # ---------------------------------------------------------------------------
 
 def max_difference(a, b) -> float:
@@ -165,15 +165,15 @@ def run_frozen(ctx):
     frame, X_val, y_val, days = comparison_data(ctx, search_features)
     amounts = X_val[config.amount_column].to_numpy()
     saved_scores = np.load(config.resolve(fz["validation_scores"]))
-    assert np.array_equal(saved_scores["y"], y_val) and np.array_equal(saved_scores["day"], days), "row order differs from V3"
-    ctx.log(f"calibration period: {len(y_val):,} rows, {int(y_val.sum())} fraud (same rows and order as V3)")
+    assert np.array_equal(saved_scores["y"], y_val) and np.array_equal(saved_scores["day"], days), "row order differs from model v3"
+    ctx.log(f"calibration period: {len(y_val):,} rows, {int(y_val.sum())} fraud (same rows and order as model v3)")
 
     raw, prediction_check = {}, {}
     incumbent = joblib.load(config.resolve(fz["incumbent"]["run"]))
     inc_features = FEATURE_SETS[fz["incumbent"]["features"]]
     raw[fz["incumbent"]["name"]] = {s: predict_fraud_proba(m, X_val[inc_features]) for s, m in incumbent["models"].items()}
 
-    # The ladder model: LightGBM with V2's settings, refitted (deterministic).
+    # The ladder model: LightGBM with model v2's settings, refitted (deterministic).
     X_train, y_train = xy(frame, config, config.days("train"), features)
     ladder = fz["ladder_model"]
     raw[ladder["name"]] = {s: predict_fraud_proba(make_lgbm(s, scale_pos_weight=ladder["scale_pos_weight"]).fit(X_train, y_train),
@@ -188,39 +188,39 @@ def run_frozen(ctx):
             max_difference(recomputed[s], run["validation_raw"][s]) for s in recomputed)}
         raw[family] = recomputed
         tuning_record[family] = run["params"]
-        ctx.log(f"{family:15s} scores recomputed from the saved models; largest difference from V3's saved scores "
+        ctx.log(f"{family:15s} scores recomputed from the saved models; largest difference from model v3's saved scores "
                 f"{prediction_check[family]['max_abs_difference_vs_saved_scores']:.3g}")
     autoencoder = joblib.load(config.resolve(fz["autoencoder"]["run"]))
     raw[fz["autoencoder"]["name"]] = {s: a.anomaly_score(X_val[autoencoder["feature_columns"]])
                                       for s, a in autoencoder["autoencoders"].items()}
 
-    # The LightGBM refit check: V3's 5 seeds retrained from the saved settings.
+    # The LightGBM refit check: model v3's 5 seeds retrained from the saved settings.
     v3 = joblib.load(runs / f"{config['final_test']['challenger']}.joblib")
     refit = {s: predict_fraud_proba(fit_model(v3["family"], v3["params"], s, X_train, y_train), X_val[features])
              for s in config.final_seeds}
     refit_check = {
-        "what": "V3's tuned LightGBM retrained from its saved settings on days 5-7, all 5 seeds, scored on days 11-13",
-        "max_abs_difference_vs_v3_scores": max(max_difference(refit[s], v3["validation_raw"][s]) for s in refit),
+        "what": "model v3's tuned LightGBM retrained from its saved settings on days 5-7, all 5 seeds, scored on days 11-13",
+        "max_abs_difference_vs_saved_scores": max(max_difference(refit[s], v3["validation_raw"][s]) for s in refit),
         "pr_auc_refit_ensemble": pr_auc(y_val, np.mean(list(refit.values()), axis=0)),
-        "pr_auc_v3_ensemble": pr_auc(y_val, np.mean(list(v3["validation_raw"].values()), axis=0)),
+        "pr_auc_saved_ensemble": pr_auc(y_val, np.mean(list(v3["validation_raw"].values()), axis=0)),
     }
-    refit_check["passed"] = refit_check["max_abs_difference_vs_v3_scores"] <= 1e-6
-    ctx.log(f"LightGBM refit: largest score difference {refit_check['max_abs_difference_vs_v3_scores']:.3g}")
+    refit_check["passed"] = refit_check["max_abs_difference_vs_saved_scores"] <= 1e-6
+    ctx.log(f"LightGBM refit: largest score difference {refit_check['max_abs_difference_vs_saved_scores']:.3g}")
 
     comparison = Comparison(config, y_val, amounts, days)
     payload, ensembles, _ = comparison.leaderboard(raw, labels_for(config), log=ctx.log)
     record = ctx.legacy_record()
-    payload["setup"] = record["v3_ladder"]["chosen"]
+    payload["setup"] = record["model_comparison_ladder"]["chosen"]
     ensemble_check = {name: max_difference(ensembles[name], saved_scores[name]) for name in ensembles if name in saved_scores}
 
-    # v3_tuning: the recorded tuning summary, with the seed scores recomputed.
+    # model_tuning: the recorded tuning summary, with the seed scores recomputed.
     tuning = tuning_payload(config, y_val, raw)
-    ladder_payload = ladder_reproduction(ctx, record["v3_ladder"])
+    ladder_payload = ladder_reproduction(ctx, record["model_comparison_ladder"])
 
     reproduction = {
-        "v3_validation": compare(record["v3_validation"], payload, aliases=ALIASES),
-        "v3_tuning": compare(record["v3_tuning"], tuning),
-        "v3_ladder": compare(record["v3_ladder"], ladder_payload),
+        "model_comparison": compare(record["model_comparison"], payload, aliases=ALIASES),
+        "model_tuning": compare(record["model_tuning"], tuning),
+        "model_comparison_ladder": compare(record["model_comparison_ladder"], ladder_payload),
         "saved_model_scores": {"max_abs_difference_by_family": prediction_check,
                                "passed": all(v["max_abs_difference_vs_saved_scores"] <= 1e-6 for v in prediction_check.values())},
         "saved_ensembles": {"max_abs_difference": ensemble_check, "passed": all(v <= 1e-6 for v in ensemble_check.values())},
@@ -237,7 +237,7 @@ def tuning_payload(config, y_val, raw) -> dict:
     import json
     families = {}
     for family in config["frozen"]["families"]:
-        tuning = json.loads(config.resolve(f"results/v3/tuning/{family}.json").read_text(encoding="utf-8"))
+        tuning = json.loads(config.resolve(f"results/model_comparison/tuning/{family}.json").read_text(encoding="utf-8"))
         seed_scores = {int(s): pr_auc(y_val, v) for s, v in raw[family].items()}
         families[family] = {
             "label": tuning["label"], "trial_budget": tuning["n_trials"],
@@ -249,13 +249,13 @@ def tuning_payload(config, y_val, raw) -> dict:
             "days_11_13_pr_auc_seed_std": float(np.std(list(seed_scores.values()))),
             "days_11_13_pr_auc_5_seed_average": pr_auc(y_val, np.mean(list(raw[family].values()), axis=0)),
         }
-    return {"setup": json.loads(config.resolve("results/v3/ladder.json").read_text(encoding="utf-8"))["chosen"],
+    return {"setup": json.loads(config.resolve("results/model_comparison/ladder.json").read_text(encoding="utf-8"))["chosen"],
             "folds": [[t, v] for t, v in config.folds], "final_seeds": config.final_seeds, "families": families,
             "not_finished": [f for f in config["models"]["families"] if f not in families]}
 
 
 def ladder_reproduction(ctx, recorded: dict) -> dict:
-    """V3's ladder (one change at a time) recomputed from its saved scores."""
+    """Model v3's ladder (one change at a time) recomputed from its saved scores."""
     saved = np.load(ctx.config.resolve(ctx.config["frozen"]["ladder_scores"]))
     y = saved["y"]
     steps, best_name = [], recorded["steps"][0]["step"]

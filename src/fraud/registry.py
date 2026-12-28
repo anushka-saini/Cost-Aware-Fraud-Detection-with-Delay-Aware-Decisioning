@@ -5,7 +5,7 @@ model, the exact feature list, the calibrator, the thresholds, the metrics it
 was promoted on and where it came from. Stored as
 ``<model_dir>/registry/<name>/<version>/bundle.joblib`` with a readable
 ``meta.json`` next to it. Models for a dataset other than PaySim live one
-level down, ``<name>/<dataset>/<version>``; PaySim's V1-V3 bundles stay at
+level down, ``<name>/<dataset>/<version>``; PaySim's models v1-v3 bundles stay at
 ``<name>/<version>``, where the API has always loaded them.
 """
 

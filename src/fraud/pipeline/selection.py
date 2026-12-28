@@ -1,6 +1,6 @@
 """Stage 05's comparison: every model on the comparison (calibration) period.
 
-The same steps V3 used (``scripts/v3_phase1.py compare``), with the
+The same steps model v3 used (``scripts/model_comparison.py compare``), with the
 names and days taken from the config:
 
 * each model's 5-seed average: PR-AUC and ROC-AUC with bootstrap intervals,
@@ -135,7 +135,7 @@ class Comparison:
                 log(f"{'stacked':22s} check day PR-AUC {check['pr_auc']['pr_auc']:.4f}, check-day cost "
                     f"{check['operating_point']['total_cost']:,.0f}  (members {members})")
 
-        # Does the tuned reference beat a simpler version of itself? (V3: tuned LightGBM vs V2's settings.)
+        # Does the tuned reference beat a simpler version of itself? (model v3: tuned LightGBM vs model v2's settings.)
         main = reference
         promote_check = None
         simpler = models.get("promote_reference_if_better_than")

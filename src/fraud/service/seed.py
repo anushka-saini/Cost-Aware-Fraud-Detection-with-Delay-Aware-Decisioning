@@ -28,7 +28,7 @@ def seed_history(db: Session) -> int:
 
 
 def import_drift_reports(db: Session, path=None) -> int:
-    """Copy drift reports written by scripts/run_monitoring.py into the database,
+    """Copy drift reports written by scripts/monitoring.py into the database,
     replacing any stored report for the same period."""
     path = Path(path or get_settings().results / "monitoring" / "drift_reports.json")
     if not path.is_file():

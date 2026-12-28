@@ -175,6 +175,109 @@ class FeedbackLabel(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 
+class ApiClient(Base):
+    """An application allowed to call the decisions API, with its own key.
+    Only a hash of the key is stored; the key itself is shown once."""
+    __tablename__ = "api_clients"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    key_prefix: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    key_hash: Mapped[str] = mapped_column(String(64))
+    rate_limit_per_minute: Mapped[int] = mapped_column(Integer, default=600)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(64), default="system")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class PaymentDecision(Base):
+    """One answer of POST /v1/decisions: APPROVE, STEP_UP or BLOCK.
+
+    The row is written before the transaction is scored (status
+    "processing"), so a second request with the same idempotency key waits
+    for, or replays, the first one instead of scoring the payment twice.
+    """
+    __tablename__ = "payment_decisions"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("api_clients.id"), index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    client_reference: Mapped[str | None] = mapped_column(String(64))
+    assessment_id: Mapped[str | None] = mapped_column(ForeignKey("assessments.id"), index=True)
+    # processing, decided, step_up_pending, verified, step_up_failed, step_up_abandoned,
+    # approved_by_analyst or declined_by_analyst
+    status: Mapped[str] = mapped_column(String(24), default="processing", index=True)
+    decision: Mapped[str | None] = mapped_column(String(8), index=True)          # the first answer
+    final_decision: Mapped[str | None] = mapped_column(String(8))                # APPROVE or BLOCK, once settled
+    model_tier: Mapped[str | None] = mapped_column(String(8))
+    model_version: Mapped[str | None] = mapped_column(String(16))
+    policy_version: Mapped[int | None] = mapped_column(Integer)
+    amount: Mapped[float | None] = mapped_column(Float)
+    fraud_probability: Mapped[float | None] = mapped_column(Float)
+    rule_hits: Mapped[list] = mapped_column(JSON, default=list)
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    response: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now, index=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now, onupdate=now)
+
+    assessment: Mapped[Assessment | None] = relationship()
+    __table_args__ = (Index("ix_payment_decisions_client_key", "client_id", "idempotency_key", unique=True),)
+
+
+class StepUpChallenge(Base):
+    """A simulated one-time code sent to the customer for a STEP_UP decision."""
+    __tablename__ = "step_up_challenges"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    decision_id: Mapped[str] = mapped_column(ForeignKey("payment_decisions.id"), unique=True)
+    channel: Mapped[str] = mapped_column(String(16), default="sms")
+    code_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)   # pending, passed, failed, abandoned
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+    decision: Mapped[PaymentDecision] = relationship()
+
+
+class PolicyVersion(Base):
+    """One version of the decision policy (rules, lists and cost assumptions).
+
+    A version is proposed by one admin and approved by another; exactly one
+    version is active. Older active versions stay, marked superseded, so any
+    of them can be brought back.
+    """
+    __tablename__ = "policy_versions"
+    id: Mapped[int] = mapped_column(primary_key=True)                  # the version number
+    status: Mapped[str] = mapped_column(String(16), index=True)        # proposed, active, superseded, rejected, withdrawn
+    policy: Mapped[dict] = mapped_column(JSON)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    based_on: Mapped[int | None] = mapped_column(Integer)
+    preview: Mapped[dict | None] = mapped_column(JSON)
+    proposed_by: Mapped[str] = mapped_column(String(64))
+    proposed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    reviewed_by: Mapped[str | None] = mapped_column(String(64))
+    reviewed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    activated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
+class BatchJob(Base):
+    """A scored CSV file: the summary and the per-row results."""
+    __tablename__ = "batch_jobs"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    submitted_by: Mapped[str] = mapped_column(String(64))
+    filename: Mapped[str] = mapped_column(String(128), default="")
+    row_count: Mapped[int] = mapped_column(Integer)
+    policy_version: Mapped[int] = mapped_column(Integer)
+    model_version: Mapped[str] = mapped_column(String(16))
+    summary: Mapped[dict] = mapped_column(JSON)
+    result_csv: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now, index=True)
+
+
 # ---------------------------------------------------------------------------
 # Engine and sessions
 # ---------------------------------------------------------------------------

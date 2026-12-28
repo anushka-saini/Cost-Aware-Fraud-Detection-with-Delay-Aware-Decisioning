@@ -1,6 +1,6 @@
 """Features for any dataset in the standard schema, built from the past only.
 
-PaySim keeps its own V1-V3 formulas (``fraud.features``); every other dataset
+PaySim keeps its own models v1-v3 formulas (``fraud.features``); every other dataset
 uses these. Which groups are built depends on the columns the adapter could
 fill (see ``fraud.adapters.base.FEATURE_NEEDS``); the rest are switched off
 and listed in the audit report.

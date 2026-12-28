@@ -1,6 +1,6 @@
 """Stage 06: calibration, thresholds with a safety margin, and the cost cliff.
 
-The V3 recipe (``archive/scripts/v3_phase2.py``), on the calibration period:
+The model v3 recipe (``scripts/calibration_and_thresholds.py``), on the calibration period:
 
 1. Calibrate (isotonic or Platt, whichever generalises better from the
    period's earlier days to its check day, by Brier score).

@@ -1,7 +1,7 @@
 """Prepare the database before the API starts.
 
-Creates any missing tables, the demo users and the model-version records,
-then loads the demo history and the drift reports. Every step is safe to
+Creates any missing tables, the demo users, the model-version records, the
+first decision policy and the demo app's API client, then loads the demo history and the drift reports. Every step is safe to
 repeat: running it twice changes nothing the second time.
 
 With one server process this runs inside the app at startup. With several
@@ -12,8 +12,10 @@ same moment:
 """
 
 from fraud.service import db as database
+from fraud.service.api_keys import ensure_demo_client
 from fraud.service.core import sync_model_versions
 from fraud.service.middleware import configure_logging, logger
+from fraud.service.policy import ensure_default_policy
 from fraud.service.security import ensure_default_users
 from fraud.service.seed import import_drift_reports, seed_history
 
@@ -23,7 +25,8 @@ def prepare_database() -> dict:
     with database.SessionLocal() as session:
         ensure_default_users(session)
         sync_model_versions(session)
-        return {"history_rows_seeded": seed_history(session),
+        return {"policy_created": ensure_default_policy(session), "demo_client_created": ensure_demo_client(session),
+                "history_rows_seeded": seed_history(session),
                 "drift_reports_imported": import_drift_reports(session)}
 
 

@@ -9,9 +9,11 @@ In demo mode anyone can sign in with the demo accounts. Two things keep that saf
 
 2. The demo data is put back to a fresh start once a day
    (``FRAUD_DEMO_RESET_HOURS``, 24 by default). Visitors' work is removed:
-   replayed and scored transactions, assessments, cases, notes, decisions,
-   feedback labels and the audit log. The recipient history is seeded again.
-   Users, model versions and drift reports stay.
+   replayed and scored transactions, assessments, cases, notes, decisions
+   (including the decisions API's, their step-up checks and batch results),
+   feedback labels, policy changes and the audit log. The recipient history
+   and the starting policy are put back. Users, API clients, model versions
+   and drift reports stay.
 
 The reset is checked on incoming requests, at most every few minutes per
 worker. The time of the last reset is the newest ``demo.reset`` entry in the
@@ -30,13 +32,18 @@ from fraud.service.db import (
     AnalystCase,
     Assessment,
     AuditLog,
+    BatchJob,
     CaseNote,
     Decision,
     FeedbackLabel,
+    PaymentDecision,
+    PolicyVersion,
+    StepUpChallenge,
     Transaction,
     get_db,
     now,
 )
+from fraud.service.policy import clear_cache, ensure_default_policy
 from fraud.service.seed import seed_history
 from fraud.service.settings import get_service_settings
 
@@ -72,7 +79,8 @@ def reset_schedule(db: Session) -> dict | None:
 def clear_demo_activity(db: Session) -> dict:
     """Remove everything visitors have done; reseed the recipient history. Does not commit."""
     removed = {}
-    for table in (CaseNote, Decision, AnalystCase, Assessment, FeedbackLabel, Transaction, AuditLog):
+    for table in (StepUpChallenge, PaymentDecision, BatchJob, PolicyVersion, CaseNote, Decision, AnalystCase, Assessment,
+                  FeedbackLabel, Transaction, AuditLog):
         removed[table.__tablename__] = db.execute(delete(table)).rowcount
     db.flush()
     return removed
@@ -104,6 +112,8 @@ def reset_if_due(db: Session, current_time=None) -> bool:
         db.commit()
     if removed:
         seed_history(db)          # only seeds an empty feature store, so it runs after the commit
+        clear_cache()
+        ensure_default_policy(db)
     return last is not None
 
 

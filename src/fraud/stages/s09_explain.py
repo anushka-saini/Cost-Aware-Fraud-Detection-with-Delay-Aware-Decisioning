@@ -11,8 +11,8 @@
 This only describes the existing test result; nothing is chosen. The group
 totals must add up to the final test's numbers exactly, or the stage stops.
 
-Frozen mode (PaySim): rebuilt for the registered V3 bundle and checked
-against the record's ``v3_explainability`` and ``v3_breakdown``.
+Frozen mode (PaySim): rebuilt for the registered model v3 bundle and checked
+against the record's ``explainability`` and ``breakdown_by_type_and_amount``.
 """
 
 from __future__ import annotations
@@ -138,8 +138,8 @@ def run(ctx):
     if config.frozen:
         from fraud.pipeline.reproduce import compare
         record = ctx.legacy_record()
-        reproduction = {"v3_explainability": compare(record["v3_explainability"], payload["importance"]),
-                        "v3_breakdown": compare(record["v3_breakdown"], payload["breakdown"])}
+        reproduction = {"explainability": compare(record["explainability"], payload["importance"]),
+                        "breakdown_by_type_and_amount": compare(record["breakdown_by_type_and_amount"], payload["breakdown"])}
         ctx.record("reproduction_09", reproduction)
         out["reproduction"] = {k: v["passed"] for k, v in reproduction.items()}
     write_report(ctx, payload)

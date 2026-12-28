@@ -1,6 +1,6 @@
 """The feature table a stage works on, for any dataset.
 
-PaySim uses its V1-V3 feature table (``fraud.data``); other datasets use the
+PaySim uses its models v1-v3 feature table (``fraud.data``); other datasets use the
 table stage 03 writes to ``data/processed/<ds>_features.parquet``. Rows are
 in time order and limited to the days the config's periods cover.
 """
@@ -26,9 +26,9 @@ def features_file(config: DatasetConfig):
 
 
 def feature_columns(config: DatasetConfig) -> list[str]:
-    """The model inputs. PaySim: the named V1-V3 feature set. Others: what stage 03 built."""
+    """The model inputs. PaySim: the named models v1-v3 feature set. Others: what stage 03 built."""
     spec = config["features"]
-    if spec["builder"] == "paysim_v3":
+    if spec["builder"] == "paysim":
         from fraud.features import FEATURE_SETS
         return list(FEATURE_SETS[spec["set"]])
     path = features_file(config)
@@ -47,7 +47,7 @@ def load_frame(config: DatasetConfig, columns: Sequence[str] | None = None, peri
     """Rows of the given periods with the requested columns plus day, label and amount."""
     day, label, amount = config.day_column, config.label_column, config.amount_column
     days = config.days_of(periods)
-    if config["features"]["builder"] == "paysim_v3":
+    if config["features"]["builder"] == "paysim":
         from fraud.data import load_feature_frame
         wanted = list(dict.fromkeys([*(columns or []), "step", day, label, amount]))
         frame = load_feature_frame(wanted if columns is not None else None)

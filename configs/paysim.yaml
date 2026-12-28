@@ -1,13 +1,13 @@
-# PaySim: the dataset V1-V3 were built on.
+# PaySim: the dataset models v1-v3 were built on.
 #
 # Every number the analysis uses lives in this file. The values below are the
-# ones V3 was built and tested with (copied from the V3 code, not re-chosen),
-# so the pipeline reproduces V3 exactly. V3 is frozen: this dataset runs in
-# "frozen" mode, where stages 05-07 load V3's saved models instead of
+# ones model v3 was built and tested with (copied from the model v3 code, not re-chosen),
+# so the pipeline reproduces model v3 exactly. Model v3 is frozen: this dataset runs in
+# "frozen" mode, where stages 05-07 load model v3's saved models instead of
 # training, tuning or testing anything again (see the `frozen` block).
 #
 #     fraud run --dataset paysim --all          # every stage, frozen mode
-#     fraud reproduce --dataset paysim          # the V3 reproduction gate
+#     fraud reproduce --dataset paysim          # the model v3 reproduction gate
 
 name: paysim
 title: PaySim mobile-money simulator
@@ -36,15 +36,15 @@ time:
 # least this share of the median daily volume (PaySim's later days thin out).
 audit:
   dense_share_of_median: 0.5
-  dense_days: [5, 16]     # the window notebook 01 chose and V1-V3 used
+  dense_days: [5, 16]     # the window notebook 01 chose and models v1-v3 used
 
 # Stage 02: the split protocol. Day numbers are day_bucket values.
 periods:
   train: [5, 6, 7]        # model fitting
-  tune: [8, 9, 10]        # V2: class weights; V3: inside the Optuna folds
+  tune: [8, 9, 10]        # Model v2: class weights; model v3: inside the Optuna folds
   calibrate: [11, 12, 13] # calibration, thresholds, choosing between models
   test: [14, 15, 16]      # the one-time final test
-# Names V1-V3 code uses for the same periods.
+# Names models v1-v3 code uses for the same periods.
 legacy_period_names: {train: train, tune: eval_1, calibrate: eval_2, test: held_out}
 # Hyperparameter folds, all inside train + tune.
 folds:
@@ -73,9 +73,9 @@ statistics:
 
 # Stage 03: model inputs.
 features:
-  builder: paysim_v3      # fraud.features (the V1-V3 formulas)
-  set: v2                 # V3 kept V2's 16 inputs (the ladder kept no change)
-  search_frame_set: v3    # the V3 search loaded these columns (V2's plus the recipient profile)
+  builder: paysim      # fraud.features (the models v1-v3 formulas)
+  set: v2                 # Model v3 kept model v2's 16 inputs (the ladder kept no change)
+  search_frame_set: v3    # the model v3 search loaded these columns (model v2's plus the recipient profile)
   leakage:
     prefix_rows: 2000000          # rebuild on the first rows only; earlier rows must not change
     single_feature_alert: 0.95    # flag any single input whose PR-AUC on train is above this
@@ -114,7 +114,7 @@ rules:
   # precision > 1 - review / false_block (0.8 with the costs above).
   extra_columns: [isFlaggedFraud, oldbalanceOrg, newbalanceOrig, type_TRANSFER, type_CASH_OUT]
 
-# Stage 05: model families and their search spaces (V3's, unchanged).
+# Stage 05: model families and their search spaces (model v3's, unchanged).
 models:
   reference: lightgbm
   baseline: v2_deployed           # every model is also tested against this one
@@ -226,7 +226,7 @@ models:
 # Stage 06: calibration and thresholds.
 decisions:
   calibration_methods: [isotonic, platt]   # the first wins a tie on the check day's Brier score
-  check_calibration: platt                 # used for every model's out-of-sample check-day cost (V3: Platt)
+  check_calibration: platt                 # used for every model's out-of-sample check-day cost (model v3: Platt)
   isotonic_zero_region_rule: true          # reject isotonic if the lowest fraud sits too close to its zero region
   odds_margin: 2.0              # thresholds must hold if calibrated odds are off by up to 2x
   margin_points: 9              # odds factors checked inside the margin
@@ -263,10 +263,10 @@ robustness:
     multiply: [1.5]
     add: [500, 1000, 2500, 5000, 10000]
   novelty_detector: [novelty_detector, v1]
-  # V3 is frozen, so the ablation and label-delay studies are not re-run on
-  # PaySim; stage 08 reports the V2 study's recorded results instead.
-  recorded_ablation: phase3_balance_ablation
-  recorded_label_delay: phase5_rolling
+  # Model v3 is frozen, so the ablation and label-delay studies are not re-run on
+  # PaySim; stage 08 reports the model v2 study's recorded results instead.
+  recorded_ablation: balance_feature_study
+  recorded_label_delay: rolling_retraining
 
 # Stage 09: explanations.
 explain:
@@ -280,28 +280,28 @@ explain:
 # Stage 10: packaging.
 package:
   registry_name: fraud_scorer
-  version: v3                     # the registered V3 bundle (models/registry/fraud_scorer/v3)
+  version: v3                     # the registered model v3 bundle (models/registry/fraud_scorer/v3)
 
-# V3 is final. These are the saved V3 runs stages 05-07 load in frozen mode.
+# Model v3 is final. These are the saved model v3 runs stages 05-07 load in frozen mode.
 frozen:
-  reason: "V3 is final on PaySim. Its held-out days were scored once (6 Nov 2026); nothing is retrained, retuned or retested."
-  record: results/metrics.json    # V3's own record; never written by the pipeline
-  runs: models/runs/v3
+  reason: "Model v3 is final on PaySim. Its held-out days were scored once (6 Nov 2026); nothing is retrained, retuned or retested."
+  record: results/metrics.json    # Model v3's own record; never written by the pipeline
+  runs: models/runs/model_comparison
   families: [logreg, random_forest, lightgbm, catboost, xgboost, mlp, resnet, ft_transformer, tabm]
-  decision_file: models/runs/v3/v3_final.joblib
+  decision_file: models/runs/model_comparison/decision.joblib
   incumbent:
     name: v2_deployed
-    label: "V2 deployed (LightGBM, days 5-7)"
-    run: models/runs/phase2/lightgbm.joblib
+    label: "Model v2 deployed (LightGBM, days 5-7)"
+    run: models/runs/leak_free_features/lightgbm.joblib
     bundle: [fraud_scorer, v2]
     features: v2
   ladder_model:
     name: lightgbm_v2_settings
-    label: "LightGBM, V2 settings, V3 data setup"
+    label: "LightGBM, model v2 settings, model v3 data setup"
     scale_pos_weight: 1
   autoencoder:
     name: autoencoder
-    label: "Autoencoder (no labels, from V2)"
-    run: models/runs/phase4/autoencoder.joblib
-  ladder_scores: models/runs/v3/ladder_scores.npz
-  validation_scores: models/runs/v3/validation_scores.npz
+    label: "Autoencoder (no labels, from model v2)"
+    run: models/runs/autoencoder/autoencoder.joblib
+  ladder_scores: models/runs/model_comparison/ladder_scores.npz
+  validation_scores: models/runs/model_comparison/validation_scores.npz

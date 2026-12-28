@@ -20,7 +20,7 @@ TARGET = _PAYSIM.label_column
 
 # Days 5-16 are the only stretch with steady daily volume (see stage 01, the data audit).
 DENSE_DAYS = tuple(_PAYSIM["audit"]["dense_days"])
-# The V1-V3 names for the four periods: train, eval_1 (model selection),
+# The models v1-v3 names for the four periods: train, eval_1 (model selection),
 # eval_2 (calibration and thresholds), held_out (touched once per final model).
 SPLITS = {_PAYSIM.legacy_name(p): _PAYSIM.days(p) for p in PERIODS}
 

@@ -1,4 +1,4 @@
-"""Phase 4 hardening: the status endpoint, demo mode, security basics and
+"""Hardening: the status endpoint, demo mode, security basics and
 running several workers."""
 
 import pytest
@@ -33,7 +33,8 @@ def test_production_refuses_unsafe_settings():
 
 def test_production_accepts_safe_settings_and_a_public_demo():
     own_passwords = ServiceSettings(environment="production", jwt_secret=STRONG_SECRET,
-                                    admin_password="a-real-password-1", analyst_password="a-real-password-2")
+                                    admin_password="a-real-password-1", analyst_password="a-real-password-2",
+                                    approver_password="a-real-password-3")
     assert check_settings(own_passwords) == []
     public_demo = ServiceSettings(environment="production", jwt_secret=STRONG_SECRET, demo_mode=True)
     assert check_settings(public_demo) == []
@@ -122,7 +123,7 @@ def test_setup_is_safe_to_run_twice(client):
     prepare_database()
     prepare_database()
     with database.SessionLocal() as session:
-        assert session.scalar(select(func.count()).select_from(database.User)) == 2
+        assert session.scalar(select(func.count()).select_from(database.User)) == 3
         versions = session.scalar(select(func.count()).select_from(database.ModelVersion))
     assert versions == len(list_versions(MODEL_NAME))
 

@@ -1,0 +1,72 @@
+# The decision policy the service starts with (policy version 1).
+#
+# Rules run before the model. A rule can block a payment or force a step-up
+# check; it never makes a decision weaker than the model's. Every rule that
+# matches is listed in the decision's reasons.
+#
+# After the first start, changes are made on the dashboard's Policy page:
+# one admin proposes, a different admin approves, and every version is kept
+# in the database (GET /v1/policy/active.yaml exports the one in force).
+#
+# The thresholds are the registered model's own (fraud_scorer v3: review at
+# 10^-3.5, block at 0.71). They are shown on the Policy page but cannot be
+# changed there: a threshold change is a new model release.
+#
+# Conditions: {field, op, value}, combined with "all" (every one must hold)
+# or "any" (at least one). Operators: ==, !=, >, >=, <, <=, in, not_in.
+# Fields: see FIELDS in src/fraud/service/decision_rules.py.
+
+costs:
+  # The assumptions the thresholds were chosen under. The Policy page's
+  # preview uses them to price a proposed change.
+  missed_fraud: amount       # a missed fraud costs its amount
+  false_block: 5             # wrongly blocking a legitimate payment
+  step_up: 1                 # asking a customer for a one-time code (the old review cost)
+
+lists:
+  blocked_recipients: []
+  blocked_senders: []
+
+rules:
+  - id: blocked_recipient
+    description: The recipient is on the blocked list
+    action: BLOCK
+    enabled: true
+    when:
+      all:
+        - {field: recipient, op: in, value: "@blocked_recipients"}
+
+  - id: blocked_sender
+    description: The sender is on the blocked list
+    action: BLOCK
+    enabled: true
+    when:
+      all:
+        - {field: sender, op: in, value: "@blocked_senders"}
+
+  - id: over_single_payment_limit
+    description: The amount is above the single-payment limit of 10,000,000
+    action: STEP_UP
+    enabled: true
+    when:
+      all:
+        - {field: amount, op: ">", value: 10000000}
+
+  - id: large_transfer_to_new_recipient
+    description: A transfer or cash-out of 1,000,000 or more to a recipient never paid before
+    action: STEP_UP
+    enabled: true
+    when:
+      all:
+        - {field: type, op: in, value: [TRANSFER, CASH_OUT]}
+        - {field: amount, op: ">=", value: 1000000}
+        - {field: recipient_is_new, op: "==", value: true}
+
+  - id: whole_balance_drained
+    description: A transfer or cash-out of the sender's whole balance
+    action: STEP_UP
+    enabled: false
+    when:
+      all:
+        - {field: type, op: in, value: [TRANSFER, CASH_OUT]}
+        - {field: drains_whole_balance, op: "==", value: true}

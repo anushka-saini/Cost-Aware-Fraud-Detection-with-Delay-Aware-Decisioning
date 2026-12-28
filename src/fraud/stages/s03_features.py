@@ -1,12 +1,12 @@
 """03 Features: what inputs, built only from the past?
 
-PaySim keeps the V1-V3 formulas (``fraud.features``); other datasets use
+PaySim keeps the models v1-v3 formulas (``fraud.features``); other datasets use
 ``fraud.generic_features`` on the standard schema. Either way this stage
 writes the feature table and runs three leakage checks:
 
 1. **Prefix rebuild.** Build the features on the first rows only and compare
    with the full build. A feature that uses later transactions changes on the
-   prefix's last rows. (PaySim's V1 hourly totals are included in the check
+   prefix's last rows. (PaySim's model v1 hourly totals are included in the check
    on purpose: they do use later rows, and the check catches them.)
 2. **Batch vs online** (PaySim): the serving path, given a recipient's earlier
    transactions, must give the same values as the batch table.
@@ -14,7 +14,7 @@ writes the feature table and runs three leakage checks:
    period is above ``features.leakage.single_feature_alert`` is flagged.
 
 For PaySim it also rebuilds the whole table from the raw CSV and checks it
-against the cached table V1-V3 trained on (the record's feature_verification).
+against the cached table models v1-v3 trained on (the record's feature_verification).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ UPSTREAM = ["audit", "splits"]
 
 def files(ctx):
     paths = adapter_for(ctx.config).raw_files()
-    if ctx.config["features"]["builder"] == "paysim_v3":
+    if ctx.config["features"]["builder"] == "paysim":
         paths.append(processed_path(ctx.config))
     return paths
 
@@ -67,7 +67,7 @@ def describe_columns(X: pd.DataFrame, groups: dict, labels: dict, scan: list[dic
 
 
 # ---------------------------------------------------------------------------
-# PaySim (V1-V3 formulas)
+# PaySim (models v1-v3 formulas)
 # ---------------------------------------------------------------------------
 
 def run_paysim(ctx):
@@ -75,8 +75,8 @@ def run_paysim(ctx):
     from fraud.features import (
         BALANCE,
         DESTINATION_HISTORY,
-        FEATURES_V1,
         LEGACY_HOURLY,
+        ORIGINAL_FEATURES,
         RECIPIENT_PROFILE,
         TIME_OF_DAY,
         TYPE_COLUMNS,
@@ -91,10 +91,10 @@ def run_paysim(ctx):
     ctx.log(f"raw: {len(raw):,} rows; rebuilding every feature")
     built = build_feature_frame(raw)
 
-    # 0. The full rebuild against the cached table (the V1-V3 check).
+    # 0. The full rebuild against the cached table (the models v1-v3 check).
     cache = processed_path(config)
     verification, all_ok = {}, True
-    for column in [*FEATURES_V1, "day_bucket", "isFraud", "step"]:
+    for column in [*ORIGINAL_FEATURES, "day_bucket", "isFraud", "step"]:
         cached = pd.read_parquet(cache, columns=[column])[column].to_numpy()
         fresh = built[column].to_numpy()
         a, b = np.asarray(cached, dtype=np.float64), np.asarray(fresh, dtype=np.float64)
@@ -106,7 +106,7 @@ def run_paysim(ctx):
     # 1. Prefix rebuild: first N rows only.
     n = int(leak["prefix_rows"])
     prefix = build_feature_frame(raw.iloc[:n])
-    checked = [*FEATURES_V1, *TIME_OF_DAY, *RECIPIENT_PROFILE]
+    checked = [*ORIGINAL_FEATURES, *TIME_OF_DAY, *RECIPIENT_PROFILE]
     prefix_rows = []
     for column in dict.fromkeys(checked):
         same = _equal(prefix[column].to_numpy(), built[column].to_numpy()[:n])
@@ -144,11 +144,11 @@ def run_paysim(ctx):
     scan = single_feature_scan(train[model_features], train["isFraud"].to_numpy(), float(leak["single_feature_alert"]))
     group_of = {**{c: "recipient history" for c in DESTINATION_HISTORY}, **{c: "balances" for c in BALANCE},
                 **{c: "time of day" for c in TIME_OF_DAY}, **{c: "type" for c in TYPE_COLUMNS}, "amount": "amount",
-                **{c: "recipient profile" for c in RECIPIENT_PROFILE}, **{c: "hourly totals (V1, leaky)" for c in LEGACY_HOURLY}}
+                **{c: "recipient profile" for c in RECIPIENT_PROFILE}, **{c: "hourly totals (model v1, leaky)" for c in LEGACY_HOURLY}}
     table_rows = describe_columns(train[model_features], group_of, FEATURE_EXPLANATIONS, scan)
 
     payload = {
-        "builder": "paysim_v3 (fraud.features)", "feature_set": config["features"]["set"], "features": model_features,
+        "builder": "paysim (fraud.features)", "feature_set": config["features"]["set"], "features": model_features,
         "cache_verification": {"n_rows": int(len(built)), "all_match": bool(all_ok), "columns": verification},
         "prefix_rebuild": {"prefix_rows": n, "features": prefix_rows,
                            "model_features_using_later_rows": [r["feature"] for r in prefix_rows
@@ -159,7 +159,7 @@ def run_paysim(ctx):
         "feature_table": table_rows,
     }
     ctx.record("features", payload)
-    save_feature_list(config, {"features": model_features, "builder": "paysim_v3", "groups": group_of})
+    save_feature_list(config, {"features": model_features, "builder": "paysim", "groups": group_of})
     reproduction = None
     if config.frozen:
         from fraud.pipeline.reproduce import compare
@@ -237,7 +237,7 @@ def run_generic(ctx):
 
 
 def run(ctx):
-    return run_paysim(ctx) if ctx.config["features"]["builder"] == "paysim_v3" else run_generic(ctx)
+    return run_paysim(ctx) if ctx.config["features"]["builder"] == "paysim" else run_generic(ctx)
 
 
 def write_report(ctx, payload):
@@ -267,7 +267,7 @@ def write_report(ctx, payload):
     body.append(f"3. **Single-input scan** (PR-AUC above {scan['alert_above']}): " + (", ".join(flagged) if flagged else "none flagged") + ".")
     if payload.get("cache_verification"):
         v = payload["cache_verification"]
-        body.append(f"\nThe full rebuild from the raw CSV matches the cached table V1-V3 trained on: **{fmt(v['all_match'])}** "
+        body.append(f"\nThe full rebuild from the raw CSV matches the cached table models v1-v3 trained on: **{fmt(v['all_match'])}** "
                     f"({len(v['columns'])} columns, {v['n_rows']:,} rows).")
     ctx.write_report(TITLE, "\n\n".join(body))
 

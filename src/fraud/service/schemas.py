@@ -101,3 +101,43 @@ class ThresholdProposal(BaseModel):
 class RollbackRequest(BaseModel):
     version: str | None = Field(default=None, description="Version to activate; defaults to the previous one")
     reason: str = Field(min_length=3, max_length=2000)
+
+
+# --- decisions API (/v1) ---------------------------------------------------
+
+class DecisionRequest(BaseModel):
+    """A payment about to be made. The client is the owner of the API key."""
+    transaction: RawTransaction
+    client_reference: str | None = Field(default=None, max_length=64,
+                                         description="The caller's own id for this payment, echoed back")
+    client_id: str | None = Field(default=None, max_length=64,
+                                  description="Optional: if given, must be the name of the API key's client")
+
+
+class VerifyRequest(BaseModel):
+    """The customer's answer to a step-up check: the code, or that they gave up."""
+    code: str | None = Field(default=None, pattern=r"^\d{6}$")
+    abandoned: bool = False
+
+
+class ApiClientIn(BaseModel):
+    name: str = Field(min_length=3, max_length=64, pattern=r"^[a-z0-9][a-z0-9-]*$")
+    rate_limit_per_minute: int | None = Field(default=None, ge=1, le=100_000)
+
+
+class PolicyProposal(BaseModel):
+    policy: dict = Field(description="costs, lists and rules, in the same shape as configs/service/decision_policy.yaml")
+    summary: str = Field(min_length=3, max_length=2000, description="What changes and why")
+
+
+class PolicyPreviewRequest(BaseModel):
+    policy: dict
+
+
+class PolicyReview(BaseModel):
+    note: str = Field(min_length=3, max_length=2000)
+
+
+class PolicyRollback(BaseModel):
+    version: int = Field(ge=1)
+    reason: str = Field(min_length=3, max_length=2000)

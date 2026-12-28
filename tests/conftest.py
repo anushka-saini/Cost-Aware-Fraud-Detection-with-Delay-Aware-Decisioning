@@ -3,8 +3,9 @@ import os
 import pytest
 
 # The service reads its configuration at import time, so point it at a
-# throwaway in-memory database before anything from fraud.service is imported.
-os.environ["FRAUD_DATABASE_URL"] = "sqlite:///:memory:"
+# throwaway database before anything from fraud.service is imported:
+# in-memory SQLite, or the PostgreSQL in FRAUD_TEST_DATABASE_URL (its tables are dropped).
+os.environ["FRAUD_DATABASE_URL"] = os.environ.get("FRAUD_TEST_DATABASE_URL", "sqlite:///:memory:")
 os.environ["FRAUD_RATE_LIMIT_PER_MINUTE"] = "0"
 os.environ["FRAUD_LOGIN_ATTEMPTS_PER_MINUTE"] = "0"     # the fixtures log in many times a minute
 os.environ["FRAUD_REPLAY_HISTORY_PATH"] = "none"       # tests start with an empty feature store
@@ -57,3 +58,9 @@ def analyst(client):
 @pytest.fixture
 def admin(client):
     return _login(client, "admin", "admin123")
+
+
+@pytest.fixture
+def approver(client):
+    """The second admin, who approves policy changes another admin proposed."""
+    return _login(client, "approver", "approver123")

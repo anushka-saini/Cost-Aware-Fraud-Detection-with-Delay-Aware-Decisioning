@@ -9,6 +9,10 @@ from fraud.config import PROJECT_ROOT
 DEV_SECRET = "dev-only-secret-change-me"
 DEMO_ADMIN_PASSWORD = "admin123"
 DEMO_ANALYST_PASSWORD = "analyst123"
+DEMO_APPROVER_PASSWORD = "approver123"
+# The demo payments app's key. Public on purpose: it is only accepted in
+# development and in the public demo (see api_keys.ensure_demo_client).
+DEMO_API_KEY = "fdk_demo_payments-app-local-key"
 
 
 class ServiceSettings(BaseSettings):
@@ -44,11 +48,26 @@ class ServiceSettings(BaseSettings):
     admin_password: str = DEMO_ADMIN_PASSWORD
     analyst_username: str = "analyst"
     analyst_password: str = DEMO_ANALYST_PASSWORD
+    # A second admin, so a policy change can be proposed by one admin and approved by another.
+    approver_username: str = "approver"
+    approver_password: str = DEMO_APPROVER_PASSWORD
 
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8501"
+    cors_origins: str = ("http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,"
+                         "http://localhost:8501")
     rate_limit_per_minute: int = 1200          # per client address and worker; 0 disables
     login_attempts_per_minute: int = 20        # per client address and worker; 0 disables
     max_request_bytes: int = 1_000_000         # larger request bodies are refused (413)
+
+    # Decisions API (/v1)
+    demo_api_key: str = DEMO_API_KEY
+    client_rate_limit_per_minute: int = 600   # default for new API clients; 0 disables
+    otp_ttl_seconds: int = 300                # how long a step-up code stays valid
+    otp_max_attempts: int = 3
+    # Put the simulated one-time code in the decision response, so the demo can
+    # show it as a text message. Default: on in development and in the public demo.
+    otp_reveal_code: bool | None = None
+    batch_max_rows: int = 10_000
+    batch_max_bytes: int = 5_000_000
 
     label_maturity_days: float = 2
     max_label_age_days: float | None = None    # overrides the bundle's fallback limit when set
@@ -56,6 +75,12 @@ class ServiceSettings(BaseSettings):
     replay_path: str = str(PROJECT_ROOT / "api" / "data" / "replay.csv")
     replay_history_path: str = str(PROJECT_ROOT / "api" / "data" / "replay_history.csv")
     simulator_dir: str = str(PROJECT_ROOT / "results" / "simulator")
+
+    @property
+    def reveal_otp(self) -> bool:
+        if self.otp_reveal_code is not None:
+            return self.otp_reveal_code
+        return self.demo_mode or self.environment == "development"
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -68,10 +93,14 @@ def settings_problems(settings: ServiceSettings) -> list[str]:
     if settings.jwt_secret == DEV_SECRET or len(settings.jwt_secret) < 32:
         problems.append("FRAUD_JWT_SECRET must be set to a random value of at least 32 characters")
     demo_passwords = (settings.admin_password == DEMO_ADMIN_PASSWORD
-                      or settings.analyst_password == DEMO_ANALYST_PASSWORD)
+                      or settings.analyst_password == DEMO_ANALYST_PASSWORD
+                      or settings.approver_password == DEMO_APPROVER_PASSWORD)
     if demo_passwords and not settings.demo_mode:
-        problems.append("the demo passwords are in use: set FRAUD_ADMIN_PASSWORD and FRAUD_ANALYST_PASSWORD, "
+        problems.append("the demo passwords are in use: set FRAUD_ADMIN_PASSWORD, FRAUD_ANALYST_PASSWORD and "
+                        "FRAUD_APPROVER_PASSWORD, "
                         "or FRAUD_DEMO_MODE=true for a public demo")
+    if settings.otp_reveal_code and settings.environment == "production" and not settings.demo_mode:
+        problems.append("FRAUD_OTP_REVEAL_CODE puts the one-time codes in API responses: turn it off in production")
     if "*" in settings.cors_origin_list:
         problems.append("FRAUD_CORS_ORIGINS must list the dashboard's address, not '*'")
     return problems

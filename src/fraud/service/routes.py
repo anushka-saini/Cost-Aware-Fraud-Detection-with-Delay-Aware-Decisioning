@@ -47,9 +47,15 @@ from fraud.service.db import (
     get_db,
     now,
 )
+from fraud.service.decisions import on_case_decided
 from fraud.service.demo import refuse_in_demo, reset_schedule
 from fraud.service.security import admin_only, any_user, create_token, verify_password
-from fraud.service.settings import DEMO_ADMIN_PASSWORD, DEMO_ANALYST_PASSWORD, get_service_settings
+from fraud.service.settings import (
+    DEMO_ADMIN_PASSWORD,
+    DEMO_ANALYST_PASSWORD,
+    DEMO_APPROVER_PASSWORD,
+    get_service_settings,
+)
 
 router = APIRouter()
 STARTED_AT = time.time()
@@ -107,12 +113,14 @@ def service_status(db: Session = Depends(get_db)):
     # still uses the demo passwords. Never in production otherwise.
     on_laptop_with_demo_passwords = (settings.environment == "development"
                                      and settings.admin_password == DEMO_ADMIN_PASSWORD
-                                     and settings.analyst_password == DEMO_ANALYST_PASSWORD)
+                                     and settings.analyst_password == DEMO_ANALYST_PASSWORD
+                                     and settings.approver_password == DEMO_APPROVER_PASSWORD)
     demo_accounts = None
     if settings.demo_mode or on_laptop_with_demo_passwords:
         demo_accounts = [
             {"username": settings.analyst_username, "password": settings.analyst_password, "role": "analyst"},
             {"username": settings.admin_username, "password": settings.admin_password, "role": "admin"},
+            {"username": settings.approver_username, "password": settings.approver_password, "role": "admin"},
         ]
     return {
         "status": "ok" if database_ok else "degraded",
@@ -394,6 +402,7 @@ def _decide(db: Session, case: AnalystCase, action: str, note: str, user: User):
         label = FeedbackLabel(transaction_id=str(a.transaction_id), is_fraud=int(action == "decline"), source="analyst",
                               transaction_step=a.transaction.step, decided_step=a.transaction.step, note=note)
         db.add(label)
+    on_case_decided(db, a.id, action)          # settles a payment held after a failed step-up
     audit(db, user.username, user.role, f"case.{action}", "case", case.id,
           {"note": note, "assessment_id": a.id, "amount": case.amount, "fraud_probability": case.fraud_probability,
            "label_recorded": label is not None})
@@ -480,7 +489,7 @@ def list_labels(as_of_step: int | None = None, db: Session = Depends(get_db), us
 
 @router.get("/monitoring/drift", tags=["monitoring"])
 def monitoring_drift(db: Session = Depends(get_db), user: User = Depends(any_user)):
-    """Drift reports written by scripts/run_monitoring.py, plus live operating rates."""
+    """Drift reports written by scripts/monitoring.py, plus live operating rates."""
     reports = [r.report for r in db.scalars(select(DriftReport).order_by(DriftReport.id))]
     statuses = [r["status"] for r in reports]
     overall = "alert" if "alert" in statuses else "warning" if "warning" in statuses else "ok" if statuses else "no_reports"
@@ -647,25 +656,25 @@ def results_summary(user: User = Depends(any_user)):
     return build_summary(deployed_family=family)
 
 
-@router.get("/results/v3", tags=["results"])
-def results_v3(user: User = Depends(any_user)):
-    """Version 3: leaderboard, Phase 2 choices, held-out result and curves, for the Model lab page."""
-    from fraud.reporting import build_v3_summary
-    return build_v3_summary()
+@router.get("/results/model_comparison", tags=["results"])
+def results_final_model(user: User = Depends(any_user)):
+    """Model v3: leaderboard, calibration and threshold choices, held-out result and curves, for the Model lab page."""
+    from fraud.reporting import build_final_model_summary
+    return build_final_model_summary()
 
 
 @router.get("/explainability", tags=["results"])
 def explainability(user: User = Depends(any_user)):
     """What the deployed model pays attention to overall (from results/metrics.json) and the guided
     demo scenarios (real held-out transactions, from api/data/scenarios.json).
-    Both are built by scripts/v3_explainability.py. Also where V3 catches fraud
-    on the held-out days, by type and amount (scripts/v3_breakdown.py)."""
+    Both are built by scripts/explainability.py. Also where model v3 catches fraud
+    on the held-out days, by type and amount (scripts/breakdown_by_type_and_amount.py)."""
     from fraud.results import load_metrics
     metrics = load_metrics()
     scenarios = json.loads(SCENARIOS_PATH.read_text(encoding="utf-8")) if SCENARIOS_PATH.is_file() else None
     return {
-        "global": metrics.get("v3_explainability"),
-        "breakdown": metrics.get("v3_breakdown"),
+        "global": metrics.get("explainability"),
+        "breakdown": metrics.get("breakdown_by_type_and_amount"),
         "scenarios": scenarios["scenarios"] if scenarios else [],
         "scenarios_source": scenarios["_source"] if scenarios else None,
     }

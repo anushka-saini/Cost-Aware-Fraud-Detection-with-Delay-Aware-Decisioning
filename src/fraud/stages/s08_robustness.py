@@ -13,9 +13,9 @@
 
 Everything here describes the approved model; nothing is chosen from it.
 
-Frozen mode (PaySim): drift and the stress test are rebuilt for V3 and
-checked against the record's ``phase6_monitoring``. V3 is not retrained, so
-the ablation and label-delay results are the V2 study's recorded ones,
+Frozen mode (PaySim): drift and the stress test are rebuilt for model v3 and
+checked against the record's ``monitoring``. Model v3 is not retrained, so
+the ablation and label-delay results are the model v2 study's recorded ones,
 reported as they are.
 """
 
@@ -192,9 +192,9 @@ def run(ctx):
                          "result": record[config["robustness"]["recorded_ablation"]]},
             "label_delay": {"section": config["robustness"]["recorded_label_delay"],
                             "result": record[config["robustness"]["recorded_label_delay"]]},
-            "note": "from the V2 study (results/metrics.json); V3 is frozen, so they are not re-run",
+            "note": "from the model v2 study (results/metrics.json); model v3 is frozen, so they are not re-run",
         }
-        reproduction = {"phase6_monitoring": compare(record["phase6_monitoring"], payload, aliases=ALIASES,
+        reproduction = {"monitoring": compare(record["monitoring"], payload, aliases=ALIASES,
                                                      skip_keys={"period", "review_and_block_rate_band", "override_rate_band"})}
         ctx.record("reproduction_08", reproduction)
         out["reproduction"] = {k: v["passed"] for k, v in reproduction.items()}
@@ -243,11 +243,11 @@ def write_report(ctx, payload):
         studies = payload["recorded_studies"]
         ablation = studies["ablation"]["result"]
         body += ["## Ablation and label delay",
-                 "V3 is frozen, so these are not re-run on PaySim. The V2 study's recorded results "
+                 "Model v3 is frozen, so these are not re-run on PaySim. The model v2 study's recorded results "
                  f"(`results/metrics.json`, sections `{studies['ablation']['section']}` and "
                  f"`{studies['label_delay']['section']}`): removing the balance features "
                  f"({', '.join(ablation['removed_features'])}) took held-out PR-AUC from "
                  f"{ablation['with_balance_features']['pr_auc']:.4f} to {ablation['without_balance_features']['pr_auc']:.4f}, "
                  f"with {fmt(ablation['without_balance_features']['legit_reviewed_pct'], 'pct')} of legitimate traffic "
-                 f"sent to review. The label-delay study is summarised in `results/phase5/summary.md`."]
+                 f"sent to review. The label-delay study is summarised in `results/rolling_retraining/summary.md`."]
     ctx.write_report(TITLE, "\n\n".join(body))

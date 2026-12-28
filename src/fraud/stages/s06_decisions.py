@@ -6,9 +6,9 @@ the review threshold sits from the cost cliff, and repeats the recipe out of
 sample on the check day (``fraud.pipeline.decisions``). The calibrator and
 thresholds are saved for the final test, which uses exactly them.
 
-Frozen mode (PaySim): the same code on V3's recomputed scores must give V3's
-calibrator and thresholds (``models/runs/v3/v3_final.joblib``) and every
-number of the record's ``v3_phase2_decisions``.
+Frozen mode (PaySim): the same code on model v3's recomputed scores must give model v3's
+calibrator and thresholds (``models/runs/model_comparison/decision.joblib``) and every
+number of the record's ``calibration_and_thresholds``.
 """
 
 from __future__ import annotations
@@ -72,8 +72,8 @@ def run(ctx):
         }
         calibrator_check["passed"] = (calibrator_check["method_same"] and calibrator_check["thresholds_same"]
                                       and calibrator_check["max_abs_difference_on_200_scores"] <= 1e-6)
-        reproduction = {"v3_phase2_decisions": compare(ctx.legacy_record()["v3_phase2_decisions"], payload, aliases=ALIASES),
-                        "v3_final_calibrator_and_thresholds": calibrator_check}
+        reproduction = {"calibration_and_thresholds": compare(ctx.legacy_record()["calibration_and_thresholds"], payload, aliases=ALIASES),
+                        "final_calibrator_and_thresholds": calibrator_check}
         ctx.record("reproduction_06", reproduction)
         out["reproduction"] = {k: v["passed"] for k, v in reproduction.items()}
     write_report(ctx, payload)

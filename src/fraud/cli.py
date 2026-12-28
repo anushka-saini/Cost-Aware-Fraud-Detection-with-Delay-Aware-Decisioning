@@ -6,7 +6,7 @@
     fraud run --dataset paysim --from 05         stage 05 onwards
     fraud run ... --force                        rerun even if nothing changed
     fraud report --dataset paysim                assemble reports/<ds>/REPORT.md
-    fraud reproduce --dataset paysim             the V3 reproduction gate (frozen datasets)
+    fraud reproduce --dataset paysim             the model v3 reproduction gate (frozen datasets)
 
 Every stage writes its numbers to ``results/<ds>/metrics.json`` and its
 write-up to ``reports/<ds>/NN_<stage>.md``.
@@ -62,7 +62,7 @@ def assemble_report(config) -> str:
              f"Assembled from the ten stage reports in `reports/{config.name}/` by `fraud report --dataset {config.name}`. "
              f"Every number is in `results/{config.name}/metrics.json` with the stage that produced it.\n"]
     if config.frozen:
-        parts.append(f"> **Frozen dataset.** {config['frozen']['reason']} Stages 05-07 rebuild V3's numbers from its saved "
+        parts.append(f"> **Frozen dataset.** {config['frozen']['reason']} Stages 05-07 rebuild model v3's numbers from its saved "
                      "models to check the pipeline reproduces them; see [REPRODUCTION.md](REPRODUCTION.md).\n")
     parts.append("## Contents\n")
     for stage_id, _ in STAGES:
@@ -96,7 +96,7 @@ def stale_stages(config) -> list[str]:
 def reproduce(config, rerun: bool = True) -> dict:
     """Run every stage in frozen mode (or, with ``rerun=False``, require that each
     has already run on the current code and config), then gather every stage's
-    comparison with the V3 record."""
+    comparison with the model v3 record."""
     from fraud.pipeline.reproduce import summary_line
     from fraud.results import load_metrics, record
 
@@ -128,7 +128,7 @@ def reproduce(config, rerun: bool = True) -> dict:
     absent = sorted(expected - {s for s in IDS if metrics.get(f"reproduction_{s}")})
     if absent:
         passed = False
-        lines.append(f"FAIL stages {absent} recorded no comparison with V3")
+        lines.append(f"FAIL stages {absent} recorded no comparison with model v3")
     payload = {"passed": passed, "tolerance": 1e-6, "rerun": rerun, "sections": sections, "lines": lines}
     record("reproduction", payload, f"fraud reproduce --dataset {config.name} (src/fraud/cli.py)", dataset=config.name)
     write_reproduction_report(config, payload)
@@ -156,10 +156,10 @@ def write_reproduction_report(config, payload):
            " Collected with `--collect`: each stage's comparison is the one it recorded when it last ran, and every "
            "stage was checked to have run on the current code and config.")
     text = [
-        f"# Reproduction of V3 on {config.title}",
+        f"# Reproduction of model v3 on {config.title}",
         f"Written by `fraud reproduce --dataset {config.name}`. Overall: **{'PASS' if payload['passed'] else 'FAIL'}**.",
-        "Every stage ran in frozen mode: V3's saved models were loaded (nothing retuned; the only refits are the "
-        "deterministic LightGBM checks) and every recorded V3 number was recomputed by the new stage code and compared "
+        "Every stage ran in frozen mode: model v3's saved models were loaded (nothing retuned; the only refits are the "
+        "deterministic LightGBM checks) and every recorded model v3 number was recomputed by the new stage code and compared "
         "with `results/metrics.json`. Numbers must agree to within 1e-6, counts and decisions exactly." + how,
         table,
         "## Other checks", "\n".join(f"- {line}" for line in other),
@@ -187,7 +187,7 @@ def main(argv=None):
     r.add_argument("--refreeze", action="store_true", help="stage 02: re-freeze a changed protocol (only before any model)")
     rep = sub.add_parser("report", help="assemble REPORT.md")
     rep.add_argument("--dataset", required=True)
-    rp = sub.add_parser("reproduce", help="the V3 reproduction gate")
+    rp = sub.add_parser("reproduce", help="the model v3 reproduction gate")
     rp.add_argument("--dataset", default="paysim")
     rp.add_argument("--collect", action="store_true",
                     help="do not rerun: collect the comparisons of stages that already ran on the current code")
@@ -207,7 +207,7 @@ def main(argv=None):
             payload = reproduce(config, rerun=not args.collect)
             assemble_report(config)
             print("\n".join(payload["lines"]))
-            print(f"\nV3 reproduction: {'PASS' if payload['passed'] else 'FAIL'} (reports/{config.name}/REPRODUCTION.md)")
+            print(f"\nModel v3 reproduction: {'PASS' if payload['passed'] else 'FAIL'} (reports/{config.name}/REPRODUCTION.md)")
             return 0 if payload["passed"] else 1
         else:
             stages = IDS if args.all else IDS[IDS.index(args.start):] if args.start else [args.stage.zfill(2)]

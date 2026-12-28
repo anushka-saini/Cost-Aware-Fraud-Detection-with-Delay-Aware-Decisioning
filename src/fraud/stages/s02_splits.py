@@ -120,10 +120,10 @@ def run(ctx, refreeze: bool = False):
     if config.frozen:
         record = ctx.legacy_record()
         by = {p["period"]: p for p in periods}
-        held = record["v3_held_out"]
+        held = record["final_test"]
         rule0 = record["rule_baselines"]["rules"][0]
         checks = {
-            "test_rows_match_v3_held_out": (by["test"]["n_rows"], by["test"]["n_fraud"]) == (held["n_rows"], held["n_fraud"]),
+            "test_rows_match_final_test": (by["test"]["n_rows"], by["test"]["n_fraud"]) == (held["n_rows"], held["n_fraud"]),
             "calibrate_rows_match_rule_baselines": (by["calibrate"]["n_rows"], by["calibrate"]["n_fraud"])
             == (rule0["days_11_13"]["n_rows"], rule0["days_11_13"]["n_fraud"]),
             "design_rows_match_rule_baselines": (by["train"]["n_rows"] + by["tune"]["n_rows"],

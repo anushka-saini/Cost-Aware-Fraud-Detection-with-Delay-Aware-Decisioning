@@ -100,15 +100,18 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
 
 class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
-    """Refuse request bodies larger than ``max_bytes`` (going by Content-Length)."""
+    """Refuse request bodies larger than ``max_bytes`` (going by Content-Length).
+    ``larger`` gives some paths their own limit (batch uploads)."""
 
-    def __init__(self, app, max_bytes: int):
+    def __init__(self, app, max_bytes: int, larger: dict[str, int] | None = None):
         super().__init__(app)
         self.max_bytes = max_bytes
+        self.larger = larger or {}
 
     async def dispatch(self, request, call_next):
         length = request.headers.get("content-length")
-        if self.max_bytes > 0 and length and length.isdigit() and int(length) > self.max_bytes:
+        limit = self.larger.get(request.url.path, self.max_bytes)
+        if limit > 0 and length and length.isdigit() and int(length) > limit:
             return JSONResponse(status_code=413, content={"detail": "Request body too large"})
         return await call_next(request)
 
