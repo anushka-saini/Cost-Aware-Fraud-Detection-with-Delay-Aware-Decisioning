@@ -36,6 +36,8 @@ dev = ["pytest==9.1.1", "pytest-cov", "ruff==0.16.10", "httpx==0.28.1"]
 # Only for the model v3 search (scripts/model_comparison.py), not for serving.
 research = ["optuna==5.0.0", "xgboost==3.4.1", "catboost==1.2.10", "tabm==0.0.3"]
 postgres = ["psycopg[binary]>=3.2"]
+# The streaming workers (python -m fraud.streaming) talk to Redpanda / Kafka.
+streaming = ["confluent-kafka==2.16.2"]
 # Charts in the stage reports (reports/<dataset>/figures). Without it the reports have tables only.
 pipeline = ["matplotlib==3.11.1"]
 
@@ -46,6 +48,7 @@ where = ["src"]
 testpaths = ["tests"]
 markers = [
     "data: needs the PaySim data files on disk (skipped when they are missing)",
+    "kafka: needs a Kafka-compatible broker at FRAUD_TEST_KAFKA_BOOTSTRAP (skipped otherwise)",
     "reproduction: the full model v3 reproduction gate (about 45 minutes on 12 cores; run with pytest -m reproduction)",
 ]
 addopts = "-m 'not reproduction'"

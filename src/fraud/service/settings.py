@@ -69,6 +69,19 @@ class ServiceSettings(BaseSettings):
     batch_max_rows: int = 10_000
     batch_max_bytes: int = 5_000_000
 
+    # Streaming pipeline (fraud.streaming): Kafka-compatible broker and topics.
+    kafka_bootstrap_servers: str = "localhost:9092"
+    topic_partitions: int = 3
+    transactions_topic: str = "transactions"
+    decisions_topic: str = "decisions"
+    transactions_dead_letter_topic: str = "transactions.dead-letter"
+    decisions_dead_letter_topic: str = "decisions.dead-letter"
+    scoring_consumer_group: str = "scoring-worker"
+    sink_consumer_group: str = "sink-worker"
+    stream_batch_size: int = 200               # messages a worker handles per database transaction
+    stream_max_attempts: int = 3               # tries for one message before it goes to the dead-letter topic
+    stream_poll_seconds: float = 0.2           # how long a worker waits for a message before checking for a stop
+
     label_maturity_days: float = 2
     max_label_age_days: float | None = None    # overrides the bundle's fallback limit when set
 

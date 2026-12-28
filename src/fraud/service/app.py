@@ -27,6 +27,7 @@ from fraud.service.routes import router
 from fraud.service.settings import check_settings, get_service_settings
 from fraud.service.setup import prepare_database
 from fraud.service.stream import router as stream_router
+from fraud.service.streamed_decisions import router as streamed_decisions_router
 from fraud.service.v1 import router as v1_router
 
 
@@ -83,6 +84,7 @@ def create_app() -> FastAPI:
     app.include_router(v1_router, dependencies=[Depends(follow_active_version), Depends(reset_demo_if_due)])
     app.include_router(reports_router)
     app.include_router(stream_router)
+    app.include_router(streamed_decisions_router)
     return app
 
 
