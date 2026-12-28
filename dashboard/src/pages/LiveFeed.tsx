@@ -1,17 +1,161 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pause, Play, RotateCcw, Square, TriangleAlert } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { EmptyState, Kpi, Note, PageHeader, TierBadge } from '@/components/common'
+import { EmptyState, Kpi, LoadingState, Note, PageHeader, TierBadge } from '@/components/common'
 import { Button, Card, Select, Table, Td, Th } from '@/components/ui'
-import { api, streamUrl, type StreamEvent, type Tier } from '@/lib/api'
+import { api, type Decision, type Outcome, streamUrl, type StreamedDecision, type StreamEvent, type Tier } from '@/lib/api'
 import { cn, fmt, sentence } from '@/lib/utils'
 
 type Status = 'idle' | 'connecting' | 'live' | 'paused' | 'ended' | 'error'
 const MAX_ROWS = 250
+const ACTIVE_HINT = '30 s'   // the API counts traffic as live for this long after the newest decision
 const SPEEDS = [1, 5, 20, 60]
 
+type Mode = 'company' | 'replay'
+const POLL_MS = 1000
+
 export default function LiveFeed() {
+  const summary = useQuery({ queryKey: ['stream-summary'], queryFn: () => api.streamSummary(), refetchInterval: 2000, retry: false })
+  const [chosen, setChosen] = useState<Mode | null>(null)
+  // Company traffic when the streaming workers have stored anything; otherwise the replay (free hosting runs no broker).
+  const mode: Mode | null = chosen ?? (summary.isError ? 'replay' : summary.data ? (summary.data.total > 0 ? 'company' : 'replay') : null)
+  if (mode === null) return <><PageHeader title="Live feed" /><LoadingState /></>
+
+  const modeSwitch = (
+    <div role="group" aria-label="Feed" className="inline-flex rounded-md border p-0.5">
+      {(['company', 'replay'] as const).map((m) => (
+        <button key={m} type="button" onClick={() => setChosen(m)} aria-pressed={mode === m}
+          className={cn('rounded px-2.5 py-1 text-xs font-medium', mode === m ? 'bg-surface-2 text-primary' : 'text-secondary hover:text-primary')}>
+          {m === 'company' ? 'Company traffic' : 'Demo replay'}
+        </button>
+      ))}
+    </div>
+  )
+  return mode === 'company' ? <CompanyTraffic modeSwitch={modeSwitch} /> : <ReplayFeed modeSwitch={modeSwitch} />
+}
+
+const DECISION_TONE: Record<Decision, string> = {
+  APPROVE: 'bg-allow-soft text-allow-ink border-allow/30',
+  STEP_UP: 'bg-review-soft text-review-ink border-review/40',
+  BLOCK: 'bg-block-soft text-block-ink border-block/30',
+}
+const OUTCOME_LABEL: Record<Outcome, string> = {
+  approved: 'Approved', blocked: 'Blocked', verified: 'Customer verified', held: 'Held, case opened',
+}
+
+const DecisionBadge = ({ decision }: { decision: Decision }) => (
+  <span className={cn('inline-flex rounded-md border px-1.5 py-0.5 text-xs font-semibold tracking-wide', DECISION_TONE[decision])}>
+    {decision === 'STEP_UP' ? 'STEP-UP' : decision}
+  </span>
+)
+
+const ms = (v: number | null | undefined) => (v == null ? '–' : `${Math.round(v)} ms`)
+
+// Decisions the streaming workers stored in the database: the whole company's traffic, not this browser's.
+function CompanyTraffic({ modeSwitch }: { modeSwitch: ReactNode }) {
+  const summary = useQuery({ queryKey: ['stream-summary'], queryFn: () => api.streamSummary(), refetchInterval: 2000, retry: false })
+  const [rows, setRows] = useState<StreamedDecision[]>([])
+  const [paused, setPaused] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const lastId = useRef<number | undefined>(undefined)
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    if (paused) return
+    let cancelled = false
+    const poll = async () => {
+      try {
+        const page = await api.streamedDecisions(lastId.current, 200)
+        if (cancelled) return
+        setError(null)
+        if (page.decisions.length) {
+          lastId.current = page.last_id ?? lastId.current
+          setRows((current) => [...page.decisions, ...current].slice(0, MAX_ROWS))
+        }
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Could not read the streamed decisions.')
+      }
+    }
+    poll()
+    const timer = setInterval(poll, POLL_MS)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [paused])
+
+  const s = summary.data
+  const w = s?.window
+  const count = (d: Decision) => w?.by_decision[d] ?? 0
+  const share = (n: number) => (w?.decisions ? fmt.pct(n / w.decisions, 1) : undefined)
+  const live = s?.active && !paused
+  return (
+    <>
+      <PageHeader title="Live feed"
+        description="Every decision the streaming pipeline made, read from the database: traffic generator → transactions topic → scoring worker (same rules, model and thresholds as POST /v1/decisions) → decisions topic → sink worker."
+        actions={<>
+          {modeSwitch}
+          <Button onClick={() => setPaused((p) => !p)}>
+            {paused ? <><Play className="h-4 w-4" />Resume</> : <><Pause className="h-4 w-4" />Pause</>}</Button>
+        </>} />
+
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <Kpi label="Per second" value={w ? w.per_second.toFixed(1) : '–'} hint={`last ${s?.window_seconds ?? 60} s`} />
+        <Kpi label="Approved" value={fmt.int(count('APPROVE'))} hint={share(count('APPROVE'))} />
+        <Kpi label="Stepped up" value={fmt.int(count('STEP_UP'))}
+          hint={w ? `${fmt.int(w.by_outcome.held ?? 0)} held for review` : undefined} />
+        <Kpi label="Blocked" value={fmt.int(count('BLOCK'))} hint={share(count('BLOCK'))} />
+        <Kpi label="Send to stored" value={ms(w?.send_to_stored_ms.p50)} hint={`p95 ${ms(w?.send_to_stored_ms.p95)}`} />
+        <Kpi label="Real fraud flagged" value={w ? `${w.fraud_seen ? w.fraud_flagged : 0} of ${w.fraud_seen}` : '–'}
+          hint="replayed data: fraud is oversampled to about 1.2%" />
+      </div>
+
+      {(error || summary.isError) && <div className="mb-3"><Note tone="warning">{error ?? 'The stream summary is unavailable.'}</Note></div>}
+
+      <Card>
+        <div className="flex items-center justify-between border-b px-4 py-2 text-xs text-secondary">
+          <span className="inline-flex items-center gap-2">
+            <span className={cn('h-2 w-2 rounded-full', live ? 'animate-pulse bg-allow' : paused ? 'bg-review' : 'bg-muted')} />
+            {paused ? 'Paused' : s?.active ? 'Live' : s?.last_stored_at ? `No traffic for ${ACTIVE_HINT}; last decision ${fmt.time(s.last_stored_at)}` : 'No traffic yet'}
+            {s && <span className="text-muted">· {fmt.int(s.total)} stored in all</span>}
+          </span>
+          <span>Newest first · showing the last {MAX_ROWS} · click a held row to open its case</span>
+        </div>
+        {rows.length === 0 ? (
+          <EmptyState title="No streamed decisions yet"
+            description="docker compose up starts Redpanda, the traffic generator and both workers; decisions appear here within a second." />
+        ) : (
+          <Table>
+            <thead>
+              <tr><Th>Decision</Th><Th>Outcome</Th><Th className="text-right">Probability</Th><Th>Type</Th><Th className="text-right">Amount</Th>
+                <Th>Recipient</Th><Th>When (data time)</Th><Th>Truth</Th><Th>Rules</Th><Th className="text-right">Send to stored</Th></tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id} onClick={() => row.case_id && navigate(`/cases/${row.case_id}`)}
+                  className={cn(row.case_id && 'cursor-pointer hover:bg-surface-2')} title={row.summary}>
+                  <Td><DecisionBadge decision={row.decision} /></Td>
+                  <Td className="text-secondary">{OUTCOME_LABEL[row.outcome]}</Td>
+                  <Td className="tabular text-right">{fmt.probability(row.fraud_probability)}</Td>
+                  <Td className="text-secondary">{row.type}</Td>
+                  <Td className="tabular text-right">{fmt.money(row.amount)}</Td>
+                  <Td className="font-mono text-xs text-secondary">{row.name_dest}</Td>
+                  <Td className="tabular whitespace-nowrap text-secondary">{fmt.step(row.step)}</Td>
+                  <Td>{row.actual_fraud == null ? <span className="text-muted">–</span>
+                    : row.actual_fraud ? <span className="font-medium text-block-ink">Fraud</span> : <span className="text-muted">Legitimate</span>}</Td>
+                  <Td className="max-w-[14rem] truncate font-mono text-xs text-secondary">{row.rule_hits.join(', ')}</Td>
+                  <Td className="tabular text-right text-secondary">{ms(row.send_to_stored_ms)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
+    </>
+  )
+}
+
+
+// Held-out transactions replayed through the scoring path over a WebSocket: the feed where no broker runs.
+function ReplayFeed({ modeSwitch }: { modeSwitch: ReactNode }) {
   const [status, setStatus] = useState<Status>('idle')
   const [rows, setRows] = useState<StreamEvent[]>([])
   const [counts, setCounts] = useState<Record<Tier, number>>({ ALLOW: 0, REVIEW: 0, BLOCK: 0 })
@@ -105,6 +249,7 @@ export default function LiveFeed() {
       <PageHeader title="Live feed"
         description="Held-out transactions (days 14 to 16) replayed in time order. Each one goes through the real scoring path: feature store lookup, model, calibration, tier."
         actions={<>
+          {modeSwitch}
           <Select aria-label="Replay speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} disabled={running} className="w-36">
             {SPEEDS.map((s) => <option key={s} value={s}>{s} per second</option>)}
           </Select>

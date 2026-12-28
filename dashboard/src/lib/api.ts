@@ -65,6 +65,21 @@ export interface StreamEvent {
   name_orig: string; name_dest: string; actual_fraud: number; created_at: string
 }
 
+export type Outcome = 'approved' | 'blocked' | 'verified' | 'held'
+export interface StreamedDecision {
+  id: number; event_id: string; decision: Decision; outcome: Outcome; case_id: number | null; assessment_id: string
+  fraud_probability: number; model_tier: Tier; rule_hits: string[]; summary: string; type: string; amount: number
+  name_dest: string; step: number; actual_fraud: number | null; sent_at: string | null; stored_at: string
+  send_to_stored_ms: number | null
+}
+export interface StreamSummary {
+  total: number; last_stored_at: string | null; active: boolean; window_seconds: number
+  window: {
+    decisions: number; per_second: number; by_decision: Partial<Record<Decision, number>>; by_outcome: Partial<Record<Outcome, number>>
+    fraud_seen: number; fraud_flagged: number; send_to_stored_ms: { p50: number | null; p95: number | null }
+  }
+}
+
 export interface PsiRow { name: string; kind: 'feature' | 'score'; psi: number; level: Level }
 export interface DriftReport {
   period: string; days: number[]; status: Level; n_rows: number; created_at: string
@@ -396,6 +411,9 @@ export const api = {
   audit: (params: { actor?: string; action?: string; entity_type?: string; q?: string; limit?: number; offset?: number }) =>
     request<{ total: number; limit: number; offset: number; actions: string[]; rows: AuditRow[] }>(`/audit${query(params)}`),
   kpis: () => request<BusinessKpis>('/v1/kpis'),
+  streamedDecisions: (after?: number, limit = 100) => request<{ decisions: StreamedDecision[]; last_id: number | null }>(
+    `/stream/decisions${query({ after, limit })}`),
+  streamSummary: (window = 60) => request<StreamSummary>(`/stream/summary${query({ window })}`),
   policy: () => request<PolicyState>('/v1/policy'),
   policyVersions: () => request<{ versions: PolicyVersion[] }>('/v1/policy/versions'),
   previewPolicy: (policy: Policy) => post<PolicyPreview>('/v1/policy/preview', { policy }),
