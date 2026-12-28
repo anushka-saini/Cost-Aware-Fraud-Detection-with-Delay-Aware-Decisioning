@@ -16,7 +16,7 @@ RUN pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
 
 COPY pyproject.toml ./
 COPY src ./src
-RUN pip install ".[postgres]"
+RUN pip install ".[postgres,streaming]"
 
 # What the running service reads: the registered model bundles, the demo
 # replay data, precomputed simulator scores, drift reports and result files.
@@ -27,6 +27,8 @@ COPY configs ./configs
 COPY models/registry ./models/registry
 COPY api ./api
 COPY results ./results
+# The stage reports and figures for the dashboard's Reports page.
+COPY reports ./reports
 COPY demo_sample.csv ./
 
 # The package is installed, so point it back at /app for data and results.

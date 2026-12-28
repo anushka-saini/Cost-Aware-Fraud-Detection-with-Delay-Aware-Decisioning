@@ -4,13 +4,42 @@
 #
 # API:       http://localhost:8000   (docs at /docs, service status at /status)
 # Dashboard: http://localhost:5173
+# Payments app: http://localhost:5174
 #
 # Runs as a demo: the login page shows the demo accounts. To change the
 # database password or the token secret, put them in a .env file next to this
 # one (POSTGRES_PASSWORD=..., FRAUD_JWT_SECRET=...).
 #
-# NOTE (5 Nov 2026): the CI workflow builds and starts this stack on every
-# push; it has not yet been run on the development laptop (disk space).
+# Streaming: the traffic generator replays held-out transactions into
+# Redpanda at FRAUD_TRAFFIC_RATE per second (default 50, with bursts); the
+# scoring worker decides on each one and the sink worker stores the decisions,
+# which the dashboard's live feed shows. Broker for local tools: 127.0.0.1:19092.
+#
+# On a machine with 8 GB of memory, add the light settings:
+#     docker compose -f docker-compose.yml -f docker-compose.light.yml up --build
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: api/Dockerfile
+  image: fraud-detection-app
+  environment: &app-env
+    FRAUD_DATABASE_URL: postgresql+psycopg://fraud:${POSTGRES_PASSWORD:-fraud-dev-password}@db:5432/fraud
+    FRAUD_KAFKA_BOOTSTRAP_SERVERS: redpanda:9092
+
+x-worker: &worker
+  <<: *app
+  restart: unless-stopped
+  healthcheck:
+    disable: true          # the image's check is the API's /health
+  environment:
+    <<: *app-env
+    OMP_NUM_THREADS: "2"     # LightGBM threads per worker; all cores each oversubscribes the CPU when scaled
+  depends_on:
+    api:
+      condition: service_healthy        # the API container applies the migrations
+    redpanda:
+      condition: service_healthy
 
 services:
   db:
@@ -27,16 +56,34 @@ services:
       timeout: 3s
       retries: 20
 
+  redpanda:
+    image: redpandadata/redpanda:v26.3.2
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=${REDPANDA_MEMORY:-512M}
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://127.0.0.1:19092    # IPv4: "localhost" makes clients try ::1 first
+    volumes:
+      - redpanda:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    ports:
+      - "127.0.0.1:19092:19092"
+
   api:
-    build:
-      context: .
-      dockerfile: api/Dockerfile
+    <<: *app
     environment:
-      FRAUD_DATABASE_URL: postgresql+psycopg://fraud:${POSTGRES_PASSWORD:-fraud-dev-password}@db:5432/fraud
+      <<: *app-env
       FRAUD_JWT_SECRET: ${FRAUD_JWT_SECRET:-local-compose-secret-change-me-0123456789abcdef}
-      FRAUD_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      FRAUD_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174
       FRAUD_DEMO_MODE: "true"
-      WEB_CONCURRENCY: "2"          # two workers; they share state through PostgreSQL
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}          # server processes; they share state through PostgreSQL
     depends_on:
       db:
         condition: service_healthy
@@ -54,5 +101,29 @@ services:
     ports:
       - "5173:5173"
 
+  scoring-worker:
+    <<: *worker
+    command: ["python", "-m", "fraud.streaming", "score"]
+
+  sink-worker:
+    <<: *worker
+    command: ["python", "-m", "fraud.streaming", "sink"]
+
+  traffic:
+    <<: *worker
+    command: ["python", "-m", "fraud.streaming", "traffic", "--rate", "${FRAUD_TRAFFIC_RATE:-50}", "--max-rate", "200"]
+
+  # The mock payments app: static files that call the decisions API from the browser.
+  payments-app:
+    image: nginx:1.29-alpine
+    volumes:
+      - ./demo-app:/usr/share/nginx/html:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "5174:80"
+
 volumes:
   pgdata:
+  redpanda:

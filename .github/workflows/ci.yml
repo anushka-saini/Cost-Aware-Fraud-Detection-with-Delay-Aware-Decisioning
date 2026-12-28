@@ -38,8 +38,9 @@ jobs:
         run: pytest --cov=fraud --cov-report=term-missing
 
   stack:
-    # The whole system from a clean clone: PostgreSQL, the API with two
-    # workers, and the dashboard, exactly as docker-compose.yml starts them.
+    # The whole system from a clean clone, exactly as docker-compose.yml starts
+    # it: PostgreSQL, the API with two workers, the dashboard, the payments app,
+    # and the streaming pipeline (Redpanda, traffic generator, scoring and sink workers).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -64,8 +65,31 @@ jobs:
             "oldbalanceOrg": 181.0, "newbalanceOrig": 0.0, "nameDest": "C_ci_recipient",
             "oldbalanceDest": 0.0, "newbalanceDest": 0.0}'
 
-      - name: The dashboard is served
-        run: curl -fsS http://localhost:5173/ > /dev/null
+      - name: The dashboard and the payments app are served
+        run: |
+          curl -fsS http://localhost:5173/ > /dev/null
+          curl -fsS http://localhost:5174/ > /dev/null
+
+      - name: Streamed decisions reach the database
+        run: |
+          for i in $(seq 1 60); do
+            n=$(docker compose exec -T db psql -U fraud -d fraud -tAc "select count(*) from stream_decisions")
+            if [ "${n:-0}" -gt 0 ]; then echo "$n streamed decisions stored"; exit 0; fi
+            sleep 2
+          done
+          echo "no streamed decisions after 120 s"; exit 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: A killed scoring worker loses and duplicates nothing (real Redpanda)
+        env:
+          FRAUD_TEST_KAFKA_BOOTSTRAP: 127.0.0.1:19092
+        run: |
+          pip install -e ".[dev,streaming]"
+          pytest tests/test_streaming_kafka.py -m kafka -s -p no:cacheprovider
 
       - name: Logs (on failure)
         if: failure()

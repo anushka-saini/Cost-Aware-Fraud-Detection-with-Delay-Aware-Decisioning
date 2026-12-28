@@ -1,0 +1,23 @@
+# Lower memory use for an 8 GB machine:
+#
+#     docker compose -f docker-compose.yml -f docker-compose.light.yml up --build
+#
+# One API process, a smaller broker and a slower traffic generator.
+
+services:
+  redpanda:
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=256M
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://127.0.0.1:19092
+
+  api:
+    environment:
+      WEB_CONCURRENCY: "1"
+
+  traffic:
+    command: ["python", "-m", "fraud.streaming", "traffic", "--rate", "10", "--max-rate", "50"]
