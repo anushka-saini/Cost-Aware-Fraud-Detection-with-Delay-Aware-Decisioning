@@ -48,7 +48,7 @@
     7
   ],
   "protocol": {
-    "run_tag": "phase2",
+    "run_tag": "leak_free_features",
     "family": "lightgbm",
     "feature_set": "v2",
     "weight": {

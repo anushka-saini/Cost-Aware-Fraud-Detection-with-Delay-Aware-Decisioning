@@ -1,13 +1,13 @@
 """Rule-engine baselines: what simple hand-written rules would do.
 
 A fraud team without a model would start with rules. This script builds four
-of them and scores them next to V3, so the model has to earn its place.
+of them and scores them next to model v3, so the model has to earn its place.
 
     python scripts/rule_baselines.py
 
 The rules are designed on days 5-10 only (the training and model-selection
 days). Days 11-13 and 14-16 are only scored: nothing about the rules, and
-nothing about V3, is chosen from them. V3, its thresholds and its calibration
+nothing about model v3, is chosen from them. Model v3, its thresholds and its calibration
 are not touched.
 
 The rules:
@@ -144,13 +144,13 @@ def choose_cut_off(design: pd.DataFrame, tiers: dict) -> dict:
             "candidate_rule": "every percentile 0-99 of TRANSFER and CASH_OUT amounts on days 5-10"}
 
 
-def v3_reference(metrics: dict, counts: dict) -> dict:
-    """V3's own figures on the same days, from the sections that already hold them."""
-    phase2, held = metrics["v3_phase2_decisions"], metrics["v3_held_out"]
+def final_model_reference(metrics: dict, counts: dict) -> dict:
+    """Model v3's own figures on the same days, from the sections that already hold them."""
+    decisions, held = metrics["calibration_and_thresholds"], metrics["final_test"]
     return {
-        "days_11_13": {**describe(phase2["safe_point"], **counts["days_11_13"]),
-                       "note": "in-sample for V3: its calibration and thresholds were chosen on these days",
-                       "source": phase2["_source"]},
+        "days_11_13": {**describe(decisions["safe_point"], **counts["days_11_13"]),
+                       "note": "in-sample for model v3: its calibration and thresholds were chosen on these days",
+                       "source": decisions["_source"]},
         "days_14_16": {**describe(held["v3"]["operating_point"], **counts["days_14_16"]),
                        "note": "the one-time held-out test", "source": held["_source"]},
     }
@@ -190,15 +190,15 @@ def main():
         "rules": rules,
         "best_rule": best["key"],
         "best_rule_chosen_by": "lowest total cost on days 5-10",
-        "v3": v3_reference(load_metrics(), counts),
-        "caveat": "the whole-balance rule uses the same sender-balance bookkeeping that V3 depends on most "
+        "v3": final_model_reference(load_metrics(), counts),
+        "caveat": "the whole-balance rule uses the same sender-balance bookkeeping that model v3 depends on most "
                   "(see the balance-feature check), so its strength is a feature of the simulator",
     }
     record("rule_baselines", payload, SOURCE)
 
     print(f"tiers {tiers}, large-amount cut-off {search['cut_off']:,.2f}")
     print(f"{'rule':18s} {'days':10s} {'cost':>16s} {'missed':>6s} {'recall':>7s} {'prec':>7s} {'review':>7s} {'block':>7s}")
-    shown = [*rules, {"key": "V3", **payload["v3"]}]
+    shown = [*rules, {"key": "model v3", **payload["v3"]}]
     for row in shown:
         for name in ("design_days", *SCORED):
             if name not in row:

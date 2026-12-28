@@ -4,7 +4,7 @@
 Assembled from the ten stage reports in `reports/paysim/` by `fraud report --dataset paysim`. Every number is in `results/paysim/metrics.json` with the stage that produced it.
 
 
-> **Frozen dataset.** V3 is final on PaySim. Its held-out days were scored once (6 Nov 2026); nothing is retrained, retuned or retested. Stages 05-07 rebuild V3's numbers from its saved models to check the pipeline reproduces them; see [REPRODUCTION.md](REPRODUCTION.md).
+> **Frozen dataset.** Model v3 is final on PaySim. Its held-out days were scored once (6 Nov 2026); nothing is retrained, retuned or retested. Stages 05-07 rebuild model v3's numbers from its saved models to check the pipeline reproduces them; see [REPRODUCTION.md](REPRODUCTION.md).
 
 
 ## Contents
@@ -129,7 +129,7 @@ Protocol status: **already frozen on 2026-12-27T15:23:13+00:00, unchanged** (`re
 
 *Dataset: PaySim mobile-money simulator (`paysim`). Written by `fraud run --dataset paysim --stage 03 (src/fraud/stages/s03_features.py)`. Every number here is in `results/paysim/metrics.json`, unrounded.*
 
-Builder: paysim_v3 (fraud.features). **16 model inputs.**
+Builder: paysim (fraud.features). **16 model inputs.**
 
 ### Inputs
 
@@ -163,7 +163,7 @@ Builder: paysim_v3 (fraud.features). **16 model inputs.**
 3. **Single-input scan** (PR-AUC above 0.95): none flagged.
 
 
-The full rebuild from the raw CSV matches the cached table V1-V3 trained on: **yes** (20 columns, 6,362,620 rows).
+The full rebuild from the raw CSV matches the cached table models v1-v3 trained on: **yes** (20 columns, 6,362,620 rows).
 
 
 ## 04 Baselines
@@ -214,15 +214,15 @@ Every model is compared on the calibration period, 3 days (11, 12, 13). Hyperpar
 | CatBoost | 0.8822 [0.8664, 0.9018] | 9,691.00 | comparable | significantly better |
 | LightGBM | 0.8820 [0.8663, 0.9019] | 9,826.00 | reference | significantly better |
 | XGBoost | 0.8798 [0.8644, 0.9004] | 18,380.00 | comparable | significantly better |
-| V2 deployed (LightGBM, days 5-7) | 0.8749 [0.8588, 0.8945] | 10,264.00 | significantly worse | reference |
-| LightGBM, V2 settings, V3 data setup | 0.8749 [0.8588, 0.8945] | 10,264.00 | significantly worse | comparable |
+| Model v2 deployed (LightGBM, days 5-7) | 0.8749 [0.8588, 0.8945] | 10,264.00 | significantly worse | reference |
+| LightGBM, model v2 settings, model v3 data setup | 0.8749 [0.8588, 0.8945] | 10,264.00 | significantly worse | comparable |
 | MLP | 0.8529 [0.8341, 0.8764] | 32,805.00 | significantly worse | significantly worse |
 | FT-Transformer | 0.8432 [0.8239, 0.8701] | 397,721.00 | significantly worse | significantly worse |
 | ResNet-MLP | 0.8256 [0.8037, 0.8514] | 20,330.00 | significantly worse | significantly worse |
 | Random Forest | 0.8008 [0.7771, 0.8281] | 20,448.00 | significantly worse | significantly worse |
 | Logistic regression | 0.7838 [0.7598, 0.8113] | 51,458.66 | significantly worse | significantly worse |
 | TabM | 0.6713 [0.6418, 0.6990] | 68,860.28 | significantly worse | significantly worse |
-| Autoencoder (no labels, from V2) | 0.0541 [0.0462, 0.0628] | 397,876.00 | significantly worse | significantly worse |
+| Autoencoder (no labels, from model v2) | 0.0541 [0.0462, 0.0628] | 397,876.00 | significantly worse | significantly worse |
 | Stacked ensemble (check day only) | 0.8728 [0.8339, 0.9076] | 11,735.00 | comparable | significantly better |
 
 Check-day cost: calibration and thresholds fitted on the period's other days, cost measured on day 13 (out of sample).
@@ -268,7 +268,7 @@ The lowest-scoring fraud that is still caught has probability 0.00068581. Every 
 
 Test period: 1,202,642 rows, 822 fraud.
 
-*PaySim: this is V3's one-time held-out test (run once, 6 Nov 2026), rebuilt from the saved models to check the pipeline reproduces it. It was not run again as a test and nothing was chosen from it.*
+*PaySim: this is model v3's one-time held-out test (run once, 6 Nov 2026), rebuilt from the saved models to check the pipeline reproduces it. It was not run again as a test and nothing was chosen from it.*
 
 ### The rule (written before the test)
 
@@ -333,7 +333,7 @@ Shifted: origin_balance_error, destination_balance_error, on test (days 14–16)
 
 ### Ablation and label delay
 
-V3 is frozen, so these are not re-run on PaySim. The V2 study's recorded results (`results/metrics.json`, sections `phase3_balance_ablation` and `phase5_rolling`): removing the balance features (origin_balance_error, destination_balance_error, destination_balance_is_zero) took held-out PR-AUC from 0.8632 to 0.5028, with 38.58% of legitimate traffic sent to review. The label-delay study is summarised in `results/phase5/summary.md`.
+Model v3 is frozen, so these are not re-run on PaySim. The model v2 study's recorded results (`results/metrics.json`, sections `balance_feature_study` and `rolling_retraining`): removing the balance features (origin_balance_error, destination_balance_error, destination_balance_is_zero) took held-out PR-AUC from 0.8632 to 0.5028, with 38.58% of legitimate traffic sent to review. The label-delay study is summarised in `results/rolling_retraining/summary.md`.
 
 
 ## 09 Explanations

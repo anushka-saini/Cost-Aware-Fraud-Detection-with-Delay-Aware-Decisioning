@@ -30,4 +30,4 @@ Shifted: origin_balance_error, destination_balance_error, on test (days 14–16)
 
 ## Ablation and label delay
 
-V3 is frozen, so these are not re-run on PaySim. The V2 study's recorded results (`results/metrics.json`, sections `phase3_balance_ablation` and `phase5_rolling`): removing the balance features (origin_balance_error, destination_balance_error, destination_balance_is_zero) took held-out PR-AUC from 0.8632 to 0.5028, with 38.58% of legitimate traffic sent to review. The label-delay study is summarised in `results/phase5/summary.md`.
+Model v3 is frozen, so these are not re-run on PaySim. The model v2 study's recorded results (`results/metrics.json`, sections `balance_feature_study` and `rolling_retraining`): removing the balance features (origin_balance_error, destination_balance_error, destination_balance_is_zero) took held-out PR-AUC from 0.8632 to 0.5028, with 38.58% of legitimate traffic sent to review. The label-delay study is summarised in `results/rolling_retraining/summary.md`.

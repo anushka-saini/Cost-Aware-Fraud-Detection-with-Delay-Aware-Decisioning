@@ -1,8 +1,8 @@
 {
   "audit": {
     "_source": "fraud run --dataset paysim --stage 01 (src/fraud/stages/s01_audit.py)",
-    "_generated_at": "2026-12-27T15:23:45+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T16:49:24+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "adapter": "paysim",
     "licence": "CC BY-SA 4.0",
     "n_rows": 6362620,
@@ -343,8 +343,8 @@
   },
   "splits": {
     "_source": "fraud run --dataset paysim --stage 02 (src/fraud/stages/s02_splits.py)",
-    "_generated_at": "2026-12-27T15:23:46+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T16:49:25+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "periods": [
       {
         "period": "train",
@@ -434,9 +434,9 @@
   },
   "features": {
     "_source": "fraud run --dataset paysim --stage 03 (src/fraud/stages/s03_features.py)",
-    "_generated_at": "2026-12-27T15:24:15+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
-    "builder": "paysim_v3 (fraud.features)",
+    "_generated_at": "2026-12-27T16:49:57+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "builder": "paysim (fraud.features)",
     "feature_set": "v2",
     "features": [
       "amount",
@@ -918,8 +918,8 @@
   },
   "reproduction_03": {
     "_source": "fraud run --dataset paysim --stage 03 (src/fraud/stages/s03_features.py)",
-    "_generated_at": "2026-12-27T15:24:16+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T16:49:57+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "feature_verification": {
       "numbers": 41,
       "exact": 41,
@@ -935,8 +935,8 @@
   },
   "baselines": {
     "_source": "fraud run --dataset paysim --stage 04 (src/fraud/stages/s04_baselines.py)",
-    "_generated_at": "2026-12-27T15:24:34+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T16:50:17+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "design_periods": [
       "train",
       "tune"
@@ -1199,8 +1199,8 @@
   },
   "leaderboard": {
     "_source": "fraud run --dataset paysim --stage 05 (src/fraud/stages/s05_models.py)",
-    "_generated_at": "2026-12-27T15:56:19+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T17:23:00+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "reference_model": "lightgbm",
     "reference_vs_simpler": {
       "metric": "pr_auc",
@@ -1277,7 +1277,7 @@
           },
           "fit_days_cost_at_these_thresholds": 23384.0
         },
-        "label": "V2 deployed (LightGBM, days 5-7)",
+        "label": "Model v2 deployed (LightGBM, days 5-7)",
         "tests_on": "whole comparison period",
         "vs_reference": {
           "metric": "pr_auc",
@@ -1387,7 +1387,7 @@
             "n_bootstrap": 200
           }
         },
-        "label": "LightGBM, V2 settings, V3 data setup",
+        "label": "LightGBM, model v2 settings, model v3 data setup",
         "tests_on": "whole comparison period",
         "vs_reference": {
           "metric": "pr_auc",
@@ -1586,7 +1586,7 @@
             "n_bootstrap": 200
           },
           "operating_point": {
-            "t_review": 9.090840194061617e-05,
+            "t_review": 9.090840194061651e-05,
             "t_block": 0.17,
             "total_cost": 20448.0,
             "fraud_allowed": 0,
@@ -2503,7 +2503,7 @@
             "n_bootstrap": 200
           }
         },
-        "label": "Autoencoder (no labels, from V2)",
+        "label": "Autoencoder (no labels, from model v2)",
         "tests_on": "whole comparison period",
         "vs_reference": {
           "metric": "pr_auc",
@@ -2645,9 +2645,9 @@
   },
   "reproduction_05": {
     "_source": "fraud run --dataset paysim --stage 05 (src/fraud/stages/s05_models.py)",
-    "_generated_at": "2026-12-27T15:56:19+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
-    "v3_validation": {
+    "_generated_at": "2026-12-27T17:23:00+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "model_comparison": {
       "numbers": 901,
       "exact": 853,
       "strings": 174,
@@ -2659,7 +2659,7 @@
       "n_missing": 0,
       "tolerance": 1e-06
     },
-    "v3_tuning": {
+    "model_tuning": {
       "numbers": 200,
       "exact": 189,
       "strings": 2,
@@ -2671,7 +2671,7 @@
       "n_missing": 0,
       "tolerance": 1e-06
     },
-    "v3_ladder": {
+    "model_comparison_ladder": {
       "numbers": 45,
       "exact": 45,
       "strings": 30,
@@ -2734,17 +2734,17 @@
       "passed": true
     },
     "lightgbm_refit": {
-      "what": "V3's tuned LightGBM retrained from its saved settings on days 5-7, all 5 seeds, scored on days 11-13",
-      "max_abs_difference_vs_v3_scores": 0.0,
+      "what": "model v3's tuned LightGBM retrained from its saved settings on days 5-7, all 5 seeds, scored on days 11-13",
+      "max_abs_difference_vs_saved_scores": 0.0,
       "pr_auc_refit_ensemble": 0.8820381836607003,
-      "pr_auc_v3_ensemble": 0.8820381836607003,
+      "pr_auc_saved_ensemble": 0.8820381836607003,
       "passed": true
     }
   },
   "decisions": {
     "_source": "fraud run --dataset paysim --stage 06 (src/fraud/stages/s06_decisions.py)",
-    "_generated_at": "2026-12-27T15:56:31+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T17:23:11+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "proposed_model": "lightgbm",
     "calibration": {
       "method": "platt",
@@ -3116,9 +3116,9 @@
   },
   "reproduction_06": {
     "_source": "fraud run --dataset paysim --stage 06 (src/fraud/stages/s06_decisions.py)",
-    "_generated_at": "2026-12-27T15:56:31+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
-    "v3_phase2_decisions": {
+    "_generated_at": "2026-12-27T17:23:12+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "calibration_and_thresholds": {
       "numbers": 261,
       "exact": 261,
       "strings": 26,
@@ -3130,7 +3130,7 @@
       "n_missing": 0,
       "tolerance": 1e-06
     },
-    "v3_final_calibrator_and_thresholds": {
+    "final_calibrator_and_thresholds": {
       "method_same": true,
       "thresholds_same": true,
       "max_abs_difference_on_200_scores": 0.0,
@@ -3139,8 +3139,8 @@
   },
   "final_test_reproduction": {
     "_source": "fraud run --dataset paysim --stage 07 (src/fraud/stages/s07_final_test.py)",
-    "_generated_at": "2026-12-27T16:01:22+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T17:28:01+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "days": [
       14,
       15,
@@ -3528,9 +3528,9 @@
   },
   "reproduction_07": {
     "_source": "fraud run --dataset paysim --stage 07 (src/fraud/stages/s07_final_test.py)",
-    "_generated_at": "2026-12-27T16:01:22+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
-    "v3_held_out": {
+    "_generated_at": "2026-12-27T17:28:01+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "final_test": {
       "numbers": 91,
       "exact": 91,
       "strings": 10,
@@ -3557,9 +3557,9 @@
   },
   "reproduction_08": {
     "_source": "fraud run --dataset paysim --stage 08 (src/fraud/stages/s08_robustness.py)",
-    "_generated_at": "2026-12-27T16:06:46+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
-    "phase6_monitoring": {
+    "_generated_at": "2026-12-27T17:32:26+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "monitoring": {
       "numbers": 185,
       "exact": 185,
       "strings": 212,
@@ -3574,8 +3574,8 @@
   },
   "robustness": {
     "_source": "fraud run --dataset paysim --stage 08 (src/fraud/stages/s08_robustness.py)",
-    "_generated_at": "2026-12-27T16:06:46+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T17:32:26+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "model": {
       "name": "fraud_scorer",
       "version": "v3"
@@ -3595,7 +3595,7 @@
         ],
         "reference": "train (days 5\u20137)",
         "n_rows": 1228723,
-        "created_at": "2026-12-27T16:04:14+00:00",
+        "created_at": "2026-12-27T17:29:38+00:00",
         "model": {
           "name": "fraud_scorer",
           "version": "v3"
@@ -3761,7 +3761,7 @@
         ],
         "reference": "train (days 5\u20137)",
         "n_rows": 1176235,
-        "created_at": "2026-12-27T16:04:15+00:00",
+        "created_at": "2026-12-27T17:29:39+00:00",
         "model": {
           "name": "fraud_scorer",
           "version": "v3"
@@ -3933,7 +3933,7 @@
         ],
         "reference": "train (days 5\u20137)",
         "n_rows": 1202642,
-        "created_at": "2026-12-27T16:04:15+00:00",
+        "created_at": "2026-12-27T17:29:39+00:00",
         "model": {
           "name": "fraud_scorer",
           "version": "v3"
@@ -4220,9 +4220,9 @@
     },
     "recorded_studies": {
       "ablation": {
-        "section": "phase3_balance_ablation",
+        "section": "balance_feature_study",
         "result": {
-          "_source": "scripts/phase3_summary.py (from scripts/run_protocol.py --tag phase2 / phase3)",
+          "_source": "scripts/balance_feature_study.py (from scripts/evaluation_protocol.py --tag leak_free_features / no_balance_features)",
           "_generated_at": "2026-10-09T16:14:28+00:00",
           "_git_hash": "5fee9b3e12b38363c2ff579d2d39c50592ea3333",
           "model": "LightGBM 5-seed ensemble, leak-free features",
@@ -4269,9 +4269,9 @@
         }
       },
       "label_delay": {
-        "section": "phase5_rolling",
+        "section": "rolling_retraining",
         "result": {
-          "_source": "scripts/phase5_rolling.py",
+          "_source": "scripts/rolling_retraining.py",
           "_generated_at": "2026-10-09T18:02:26+00:00",
           "_git_hash": "cf68561a376e4a83105b746515b519edf22ec094",
           "design": {
@@ -4300,7 +4300,7 @@
             "autoencoder_training": "days t-3 to t-1, no labels, early stopping on day t-1",
             "statistic": "mean of daily PR-AUC; 95% CI from 200 bootstrap resamples of rows within each day",
             "lightgbm_scale_pos_weight": 1,
-            "note": "No setting is tuned in this experiment. It scores days 14-16 as part of the rolling evaluation, with configurations fixed in earlier phases."
+            "note": "No setting is tuned in this experiment. It scores days 14-16 as part of the rolling evaluation, with configurations fixed in earlier studies."
           },
           "by_delay": [
             {
@@ -4830,13 +4830,13 @@
           }
         }
       },
-      "note": "from the V2 study (results/metrics.json); V3 is frozen, so they are not re-run"
+      "note": "from the model v2 study (results/metrics.json); model v3 is frozen, so they are not re-run"
     }
   },
   "explanations": {
     "_source": "fraud run --dataset paysim --stage 09 (src/fraud/stages/s09_explain.py)",
-    "_generated_at": "2026-12-27T16:07:17+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T17:33:00+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "importance": {
       "model": {
         "name": "fraud_scorer",
@@ -5151,9 +5151,9 @@
   },
   "reproduction_09": {
     "_source": "fraud run --dataset paysim --stage 09 (src/fraud/stages/s09_explain.py)",
-    "_generated_at": "2026-12-27T16:07:17+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
-    "v3_explainability": {
+    "_generated_at": "2026-12-27T17:33:00+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "explainability": {
       "numbers": 66,
       "exact": 66,
       "strings": 17,
@@ -5165,7 +5165,7 @@
       "n_missing": 0,
       "tolerance": 1e-06
     },
-    "v3_breakdown": {
+    "breakdown_by_type_and_amount": {
       "numbers": 81,
       "exact": 81,
       "strings": 17,
@@ -5180,8 +5180,8 @@
   },
   "reproduction_10": {
     "_source": "fraud run --dataset paysim --stage 10 (src/fraud/stages/s10_package.py)",
-    "_generated_at": "2026-12-27T16:08:01+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T17:33:48+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "registered_bundle": {
       "bundle": "fraud_scorer v3",
       "n_models": 5,
@@ -5196,8 +5196,8 @@
   },
   "package": {
     "_source": "fraud run --dataset paysim --stage 10 (src/fraud/stages/s10_package.py)",
-    "_generated_at": "2026-12-27T16:08:01+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T17:33:48+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "check": {
       "bundle": "fraud_scorer v3",
       "n_models": 5,
@@ -5212,10 +5212,10 @@
   },
   "reproduction_02": {
     "_source": "fraud run --dataset paysim --stage 02 (src/fraud/stages/s02_splits.py)",
-    "_generated_at": "2026-12-27T15:23:46+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T16:49:25+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "split_checks": {
-      "test_rows_match_v3_held_out": true,
+      "test_rows_match_final_test": true,
       "calibrate_rows_match_rule_baselines": true,
       "design_rows_match_rule_baselines": true,
       "passed": true
@@ -5223,8 +5223,8 @@
   },
   "reproduction_01": {
     "_source": "fraud run --dataset paysim --stage 01 (src/fraud/stages/s01_audit.py)",
-    "_generated_at": "2026-12-27T15:23:46+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T16:49:25+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "audit_checks": {
       "n_rows_matches_feature_verification": true,
       "configured_window_is_usable_window": true,
@@ -5233,8 +5233,8 @@
   },
   "reproduction": {
     "_source": "fraud reproduce --dataset paysim (src/fraud/cli.py)",
-    "_generated_at": "2026-12-27T16:08:37+00:00",
-    "_git_hash": "23b7de2ac5bd327535487f0e443dc8829d27495a",
+    "_generated_at": "2026-12-27T17:34:19+00:00",
+    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
     "passed": true,
     "tolerance": 1e-06,
     "rerun": false,
@@ -5247,7 +5247,7 @@
       },
       "split_checks": {
         "stage": "02",
-        "test_rows_match_v3_held_out": true,
+        "test_rows_match_final_test": true,
         "calibrate_rows_match_rule_baselines": true,
         "design_rows_match_rule_baselines": true,
         "passed": true
@@ -5265,7 +5265,7 @@
         "n_missing": 0,
         "tolerance": 1e-06
       },
-      "v3_validation": {
+      "model_comparison": {
         "stage": "05",
         "numbers": 901,
         "exact": 853,
@@ -5278,7 +5278,7 @@
         "n_missing": 0,
         "tolerance": 1e-06
       },
-      "v3_tuning": {
+      "model_tuning": {
         "stage": "05",
         "numbers": 200,
         "exact": 189,
@@ -5291,7 +5291,7 @@
         "n_missing": 0,
         "tolerance": 1e-06
       },
-      "v3_ladder": {
+      "model_comparison_ladder": {
         "stage": "05",
         "numbers": 45,
         "exact": 45,
@@ -5358,13 +5358,13 @@
       },
       "lightgbm_refit": {
         "stage": "05",
-        "what": "V3's tuned LightGBM retrained from its saved settings on days 5-7, all 5 seeds, scored on days 11-13",
-        "max_abs_difference_vs_v3_scores": 0.0,
+        "what": "model v3's tuned LightGBM retrained from its saved settings on days 5-7, all 5 seeds, scored on days 11-13",
+        "max_abs_difference_vs_saved_scores": 0.0,
         "pr_auc_refit_ensemble": 0.8820381836607003,
-        "pr_auc_v3_ensemble": 0.8820381836607003,
+        "pr_auc_saved_ensemble": 0.8820381836607003,
         "passed": true
       },
-      "v3_phase2_decisions": {
+      "calibration_and_thresholds": {
         "stage": "06",
         "numbers": 261,
         "exact": 261,
@@ -5377,14 +5377,14 @@
         "n_missing": 0,
         "tolerance": 1e-06
       },
-      "v3_final_calibrator_and_thresholds": {
+      "final_calibrator_and_thresholds": {
         "stage": "06",
         "method_same": true,
         "thresholds_same": true,
         "max_abs_difference_on_200_scores": 0.0,
         "passed": true
       },
-      "v3_held_out": {
+      "final_test": {
         "stage": "07",
         "numbers": 91,
         "exact": 91,
@@ -5410,7 +5410,7 @@
         "n_missing": 0,
         "tolerance": 1e-06
       },
-      "phase6_monitoring": {
+      "monitoring": {
         "stage": "08",
         "numbers": 185,
         "exact": 185,
@@ -5423,7 +5423,7 @@
         "n_missing": 0,
         "tolerance": 1e-06
       },
-      "v3_explainability": {
+      "explainability": {
         "stage": "09",
         "numbers": 66,
         "exact": 66,
@@ -5436,7 +5436,7 @@
         "n_missing": 0,
         "tolerance": 1e-06
       },
-      "v3_breakdown": {
+      "breakdown_by_type_and_amount": {
         "stage": "09",
         "numbers": 81,
         "exact": 81,
@@ -5464,21 +5464,21 @@
     },
     "lines": [
       "PASS audit_checks: n_rows_matches_feature_verification = True, configured_window_is_usable_window = True",
-      "PASS split_checks: test_rows_match_v3_held_out = True, calibrate_rows_match_rule_baselines = True, design_rows_match_rule_baselines = True",
+      "PASS split_checks: test_rows_match_final_test = True, calibrate_rows_match_rule_baselines = True, design_rows_match_rule_baselines = True",
       "PASS feature_verification: 41 numbers (41 bit-identical, largest difference 0), 1 decision values; 0 mismatches, 0 missing",
-      "PASS v3_validation: 901 numbers (853 bit-identical, largest difference 1.11e-15), 174 decision values; 0 mismatches, 0 missing",
-      "PASS v3_tuning: 200 numbers (189 bit-identical, largest difference 1.11e-16), 2 decision values; 0 mismatches, 0 missing",
-      "PASS v3_ladder: 45 numbers (45 bit-identical, largest difference 0), 30 decision values; 0 mismatches, 0 missing",
+      "PASS model_comparison: 901 numbers (853 bit-identical, largest difference 1.11e-15), 174 decision values; 0 mismatches, 0 missing",
+      "PASS model_tuning: 200 numbers (189 bit-identical, largest difference 1.11e-16), 2 decision values; 0 mismatches, 0 missing",
+      "PASS model_comparison_ladder: 45 numbers (45 bit-identical, largest difference 0), 30 decision values; 0 mismatches, 0 missing",
       "PASS saved_model_scores: max_abs_difference_by_family = {'logreg': {'max_abs_difference_vs_saved_scores': 0.0}, 'random_forest': {'max_abs_difference_vs_saved_scores': 3.3306690738754696e-16}, 'lightgbm': {'max_abs_difference_vs_saved_scores': 0.0}, 'catboost': {'max_abs_difference_vs_saved_scores': 0.0}, 'xgboost': {'max_abs_difference_vs_saved_scores': 0.0}, 'mlp': {'max_abs_difference_vs_saved_scores': 0.0}, 'resnet': {'max_abs_difference_vs_saved_scores': 2.9802322387695312e-08}, 'ft_transformer': {'max_abs_difference_vs_saved_scores': 2.9802322387695312e-08}, 'tabm': {'max_abs_difference_vs_saved_scores': 1.4901161193847656e-08}}",
       "PASS saved_ensembles: max_abs_difference = {'v2_deployed': 0.0, 'lightgbm_v2_settings': 0.0, 'logreg': 0.0, 'random_forest': 3.3306690738754696e-16, 'lightgbm': 0.0, 'catboost': 0.0, 'xgboost': 0.0, 'mlp': 0.0, 'resnet': 3.5390257842327077e-09, 'ft_transformer': 7.450580596923828e-09, 'tabm': 2.980232227667301e-09, 'autoencoder': 0.0, 'stacked': 1.3877787807814457e-15}",
-      "PASS lightgbm_refit: what = V3's tuned LightGBM retrained from its saved settings on days 5-7, all 5 seeds, scored on days 11-13, max_abs_difference_vs_v3_scores = 0.0, pr_auc_refit_ensemble = 0.8820381836607003, pr_auc_v3_ensemble = 0.8820381836607003",
-      "PASS v3_phase2_decisions: 261 numbers (261 bit-identical, largest difference 0), 26 decision values; 0 mismatches, 0 missing",
-      "PASS v3_final_calibrator_and_thresholds: method_same = True, thresholds_same = True, max_abs_difference_on_200_scores = 0.0",
-      "PASS v3_held_out: 91 numbers (91 bit-identical, largest difference 0), 10 decision values; 0 mismatches, 0 missing",
+      "PASS lightgbm_refit: what = model v3's tuned LightGBM retrained from its saved settings on days 5-7, all 5 seeds, scored on days 11-13, max_abs_difference_vs_saved_scores = 0.0, pr_auc_refit_ensemble = 0.8820381836607003, pr_auc_saved_ensemble = 0.8820381836607003",
+      "PASS calibration_and_thresholds: 261 numbers (261 bit-identical, largest difference 0), 26 decision values; 0 mismatches, 0 missing",
+      "PASS final_calibrator_and_thresholds: method_same = True, thresholds_same = True, max_abs_difference_on_200_scores = 0.0",
+      "PASS final_test: 91 numbers (91 bit-identical, largest difference 0), 10 decision values; 0 mismatches, 0 missing",
       "PASS rule_baselines: 171 numbers (171 bit-identical, largest difference 0), 10 decision values; 0 mismatches, 0 missing",
-      "PASS phase6_monitoring: 185 numbers (185 bit-identical, largest difference 0), 212 decision values; 0 mismatches, 0 missing",
-      "PASS v3_explainability: 66 numbers (66 bit-identical, largest difference 0), 17 decision values; 0 mismatches, 0 missing",
-      "PASS v3_breakdown: 81 numbers (81 bit-identical, largest difference 0), 17 decision values; 0 mismatches, 0 missing",
+      "PASS monitoring: 185 numbers (185 bit-identical, largest difference 0), 212 decision values; 0 mismatches, 0 missing",
+      "PASS explainability: 66 numbers (66 bit-identical, largest difference 0), 17 decision values; 0 mismatches, 0 missing",
+      "PASS breakdown_by_type_and_amount: 81 numbers (81 bit-identical, largest difference 0), 17 decision values; 0 mismatches, 0 missing",
       "PASS registered_bundle: bundle = fraud_scorer v3, n_models = 5, n_seeds_in_run = 5, max_score_difference_on_calibration_rows = 0.0, calibrator_max_difference = 0.0, thresholds_same = True, features_same = True, stored_metrics_match_record = True"
     ]
   }

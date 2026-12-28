@@ -3,7 +3,7 @@
 The bundle is the 5-seed ensemble with the calibrator and thresholds that were
 fixed on eval_2, plus its held-out metrics when the final stage has been run.
 
-    python scripts/register_model.py --tag phase2 --family lightgbm
+    python scripts/register_model.py --tag leak_free_features --family lightgbm
 """
 
 import argparse
@@ -24,7 +24,7 @@ def main():
     parser.add_argument("--family", required=True)
     parser.add_argument("--features", default="v2", choices=sorted(FEATURE_SETS))
     parser.add_argument("--name", default="fraud_scorer")
-    parser.add_argument("--autoencoder-tag", help="attach the label-free detector from this run (e.g. phase4)")
+    parser.add_argument("--autoencoder-tag", help="attach the label-free detector from this run (e.g. autoencoder)")
     parser.add_argument("--autoencoder-seed", type=int, default=42)
     parser.add_argument("--max-label-age-days", type=float, default=14,
                         help="label age beyond which the anomaly-score fallback applies")

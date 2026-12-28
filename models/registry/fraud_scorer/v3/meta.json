@@ -72,7 +72,7 @@
     ],
     "hyperparameters_chosen_on": "Optuna folds inside days 5-10",
     "calibration_and_thresholds_chosen_on": "days 11-13",
-    "held_out_test": "days 14-16, run once (scripts/v3_phase3.py)"
+    "held_out_test": "days 14-16, run once (scripts/final_test.py)"
   },
   "git_hash": "24b20b0608c93f0f5fef3f6c74d123aac228351a",
   "versions": {

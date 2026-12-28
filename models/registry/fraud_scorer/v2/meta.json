@@ -48,7 +48,7 @@
     7
   ],
   "protocol": {
-    "run_tag": "phase2",
+    "run_tag": "leak_free_features",
     "family": "lightgbm",
     "feature_set": "v2",
     "weight": {
@@ -95,7 +95,7 @@
     "anomaly_review_threshold": 0.4613161963224405,
     "anomaly_review_quantile": 0.99,
     "threshold_fitted_on": "eval_2 anomaly scores (no labels)",
-    "autoencoder_run": "phase4",
+    "autoencoder_run": "autoencoder",
     "autoencoder_seed": 42
   }
 }

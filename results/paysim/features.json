@@ -17,7 +17,7 @@
     "type_PAYMENT",
     "type_TRANSFER"
   ],
-  "builder": "paysim_v3",
+  "builder": "paysim",
   "groups": {
     "destination_transactions_last_24h": "recipient history",
     "destination_transactions_last_7d": "recipient history",
@@ -37,8 +37,8 @@
     "amount": "amount",
     "recipient_transfer_share": "recipient profile",
     "recipient_hours_since_previous": "recipient profile",
-    "total_transactions": "hourly totals (V1, leaky)",
-    "total_transaction_amount": "hourly totals (V1, leaky)",
-    "avg_transaction_amount": "hourly totals (V1, leaky)"
+    "total_transactions": "hourly totals (model v1, leaky)",
+    "total_transaction_amount": "hourly totals (model v1, leaky)",
+    "avg_transaction_amount": "hourly totals (model v1, leaky)"
   }
 }

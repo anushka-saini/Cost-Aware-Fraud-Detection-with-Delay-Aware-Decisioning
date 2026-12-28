@@ -6,7 +6,7 @@ Every "new" figure below is read from a results file written by code in this rep
 
 ## Leak-free features (hourly totals replaced by hour of day), honest protocol
 
-Source: `results/phase2/final.json` (held-out days 14-16, 1,202,642 rows, 822 fraud), written by `scripts/run_protocol.py --tag phase2`.
+Source: `results/leak_free_features/final.json` (held-out days 14-16, 1,202,642 rows, 822 fraud), written by `scripts/evaluation_protocol.py --tag leak_free_features`.
 
 ### Held-out PR-AUC
 
@@ -93,7 +93,7 @@ Old figure: LightGBM (weight 20) scored 37 of 822 held-out frauds below 0.1%, wo
 
 ## Same 17 features, honest protocol
 
-Source: `results/phase1/final.json` (held-out days 14-16, 1,202,642 rows, 822 fraud), written by `scripts/run_protocol.py --tag phase1`.
+Source: `results/original_features/final.json` (held-out days 14-16, 1,202,642 rows, 822 fraud), written by `scripts/evaluation_protocol.py --tag original_features`.
 
 ### Held-out PR-AUC
 
@@ -182,10 +182,10 @@ Old figure: LightGBM (weight 20) scored 37 of 822 held-out frauds below 0.1%, wo
 
 | Experiment | Result | Source |
 |---|---|---|
-| Model without the three balance features | PR-AUC 0.5028 [0.4659, 0.5341] against 0.8632 with them; 38.58% of legitimate traffic reviewed against 2.79% | `results/phase3/summary.md` |
-| Autoencoder alone (no labels) | PR-AUC 0.2091 [0.1779, 0.2430] for the pre-fixed seed; 0.1273 ± 0.0730 over 5 seeds | `results/phase4/summary.md` |
-| Hybrid: LightGBM + anomaly score | PR-AUC 0.8590 [0.8338, 0.8808]; difference from supervised −0.0043 (CI −0.0093 to +0.0015), not significant; 2 frauds let through | `results/phase4/summary.md` |
-| Label delay, rolling retraining | 1 to 2 days: no measurable effect. 3 days: −0.0051 (CI −0.0100 to −0.0000) | `results/phase5/summary.md` |
+| Model without the three balance features | PR-AUC 0.5028 [0.4659, 0.5341] against 0.8632 with them; 38.58% of legitimate traffic reviewed against 2.79% | `results/no_balance_features/summary.md` |
+| Autoencoder alone (no labels) | PR-AUC 0.2091 [0.1779, 0.2430] for the pre-fixed seed; 0.1273 ± 0.0730 over 5 seeds | `results/autoencoder/summary.md` |
+| Hybrid: LightGBM + anomaly score | PR-AUC 0.8590 [0.8338, 0.8808]; difference from supervised −0.0043 (CI −0.0093 to +0.0015), not significant; 2 frauds let through | `results/autoencoder/summary.md` |
+| Label delay, rolling retraining | 1 to 2 days: no measurable effect. 3 days: −0.0051 (CI −0.0100 to −0.0000) | `results/rolling_retraining/summary.md` |
 | Drift stress test, deployed model | Adding a constant to the balance-error features: PR-AUC about 0.69, about 158 of 822 frauds let through, cost about 70 million; PSI alert fires | `results/monitoring/summary.md` |
 
 ## Claims in the earlier report that change or no longer hold

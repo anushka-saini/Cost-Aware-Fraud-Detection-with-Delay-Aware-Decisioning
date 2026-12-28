@@ -12,7 +12,7 @@ import pandas as pd
 
 from fraud.config import get_settings
 from fraud.data import load_raw
-from fraud.features import FEATURES_V1, build_feature_frame
+from fraud.features import ORIGINAL_FEATURES, build_feature_frame
 from fraud.results import record
 
 SOURCE = "scripts/verify_features.py"
@@ -26,7 +26,7 @@ def main():
     del raw
 
     report, all_ok = {}, True
-    for column in [*FEATURES_V1, "day_bucket", "isFraud", "step"]:
+    for column in [*ORIGINAL_FEATURES, "day_bucket", "isFraud", "step"]:
         cached = pd.read_parquet(settings.features, columns=[column])[column].to_numpy()
         fresh = built[column].to_numpy()
         both = np.asarray(cached, dtype=np.float64), np.asarray(fresh, dtype=np.float64)

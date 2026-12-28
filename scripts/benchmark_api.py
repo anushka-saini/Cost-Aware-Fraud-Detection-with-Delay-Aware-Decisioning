@@ -21,8 +21,8 @@ Several workers need PostgreSQL (SQLite allows one writer at a time). The
 database must be empty: each run creates its own tables and demo history.
 
 Results go to results/metrics.json, section "<model version>_latency" (for
-example v3_latency), one entry per setup. The V2 timings stay in
-phase7_latency.
+example api_latency), one entry per setup. Model v2 timings stay in
+api_latency_previous.
 """
 
 import argparse

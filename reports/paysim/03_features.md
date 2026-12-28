@@ -2,7 +2,7 @@
 
 *Dataset: PaySim mobile-money simulator (`paysim`). Written by `fraud run --dataset paysim --stage 03 (src/fraud/stages/s03_features.py)`. Every number here is in `results/paysim/metrics.json`, unrounded.*
 
-Builder: paysim_v3 (fraud.features). **16 model inputs.**
+Builder: paysim (fraud.features). **16 model inputs.**
 
 ## Inputs
 
@@ -36,4 +36,4 @@ Builder: paysim_v3 (fraud.features). **16 model inputs.**
 3. **Single-input scan** (PR-AUC above 0.95): none flagged.
 
 
-The full rebuild from the raw CSV matches the cached table V1-V3 trained on: **yes** (20 columns, 6,362,620 rows).
+The full rebuild from the raw CSV matches the cached table models v1-v3 trained on: **yes** (20 columns, 6,362,620 rows).

@@ -73,7 +73,7 @@ def apply_feedback(frame, labels, as_of_step: int, maturity_days: float) -> dict
 def challenger_recipe(champion_bundle) -> tuple:
     """How to build the challenger: the champion's own model settings, retrained on newer days.
 
-    V3 stores its tuned LightGBM settings and seeds; V2 stored only a class weight
+    Model v3 stores its tuned LightGBM settings and seeds; model v2 stored only a class weight
     on top of the default settings.
     """
     protocol = champion_bundle["protocol"]

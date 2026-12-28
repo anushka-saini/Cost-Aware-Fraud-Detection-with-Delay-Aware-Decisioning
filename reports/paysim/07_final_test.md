@@ -4,7 +4,7 @@
 
 Test period: 1,202,642 rows, 822 fraud.
 
-*PaySim: this is V3's one-time held-out test (run once, 6 Nov 2026), rebuilt from the saved models to check the pipeline reproduces it. It was not run again as a test and nothing was chosen from it.*
+*PaySim: this is model v3's one-time held-out test (run once, 6 Nov 2026), rebuilt from the saved models to check the pipeline reproduces it. It was not run again as a test and nothing was chosen from it.*
 
 ## The rule (written before the test)
 

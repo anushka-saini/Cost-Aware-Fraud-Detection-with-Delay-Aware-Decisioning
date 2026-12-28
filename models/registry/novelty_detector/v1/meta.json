@@ -29,7 +29,7 @@
   },
   "train_days": null,
   "protocol": {
-    "source_run": "phase4",
+    "source_run": "autoencoder",
     "seed": 42,
     "threshold": "99% quantile of eval_2 anomaly scores",
     "labels_used": false,

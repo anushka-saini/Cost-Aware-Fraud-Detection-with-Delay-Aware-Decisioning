@@ -89,8 +89,8 @@
     },
     "note": "fraud.features.build_feature_frame on the raw CSV vs the cached parquet used by notebooks 02-07"
   },
-  "phase0_reproduction": {
-    "_source": "scripts/phase0_reproduce.py",
+  "first_results_reproduction": {
+    "_source": "scripts/reproduce_results.py",
     "_generated_at": "2026-10-09T10:51:45+00:00",
     "_git_hash": "72c95be37ffa26dd5e3b45a959e8b87cce59bd14",
     "split": "eval_1 (days 8-10)",
@@ -117,8 +117,8 @@
       }
     }
   },
-  "phase1_selection": {
-    "_source": "scripts/run_protocol.py --tag phase1 --features v1 --stage select",
+  "original_features_selection": {
+    "_source": "scripts/evaluation_protocol.py --tag original_features --features v1 --stage select",
     "_generated_at": "2026-10-09T13:58:12+00:00",
     "_git_hash": "0f138d9746bef55a6f562b3d553d7636b4787908",
     "features": "v1",
@@ -9163,8 +9163,8 @@
       }
     }
   },
-  "phase1_final": {
-    "_source": "scripts/run_protocol.py --tag phase1 --features v1 --stage final",
+  "original_features_final": {
+    "_source": "scripts/evaluation_protocol.py --tag original_features --features v1 --stage final",
     "_generated_at": "2026-10-09T14:55:54+00:00",
     "_git_hash": "0f138d9746bef55a6f562b3d553d7636b4787908",
     "features": "v1",
@@ -19262,8 +19262,8 @@
       }
     }
   },
-  "phase2_selection": {
-    "_source": "scripts/run_protocol.py --tag phase2 --features v2 --stage select",
+  "leak_free_features_selection": {
+    "_source": "scripts/evaluation_protocol.py --tag leak_free_features --features v2 --stage select",
     "_generated_at": "2026-10-09T15:53:31+00:00",
     "_git_hash": "a8912c47f23b00c3a559d723d47e484ac752ecfe",
     "features": "v2",
@@ -28308,8 +28308,8 @@
       }
     }
   },
-  "phase2_final": {
-    "_source": "scripts/run_protocol.py --tag phase2 --features v2 --stage final",
+  "leak_free_features_final": {
+    "_source": "scripts/evaluation_protocol.py --tag leak_free_features --features v2 --stage final",
     "_generated_at": "2026-10-09T16:06:16+00:00",
     "_git_hash": "a8912c47f23b00c3a559d723d47e484ac752ecfe",
     "features": "v2",
@@ -38460,7 +38460,7 @@
       7
     ],
     "protocol": {
-      "run_tag": "phase2",
+      "run_tag": "leak_free_features",
       "family": "lightgbm",
       "feature_set": "v2",
       "weight": {
@@ -38507,13 +38507,13 @@
       "anomaly_review_threshold": 0.4613161963224405,
       "anomaly_review_quantile": 0.99,
       "threshold_fitted_on": "eval_2 anomaly scores (no labels)",
-      "autoencoder_run": "phase4",
+      "autoencoder_run": "autoencoder",
       "autoencoder_seed": 42
     },
     "parity": "tests/test_parity.py: 1,000 held-out transactions replayed through POST /score/raw match the offline pipeline to within 1e-6 (probability and raw score) with identical tiers"
   },
-  "phase3_selection": {
-    "_source": "scripts/run_protocol.py --tag phase3 --features v2_no_balance --stage select",
+  "no_balance_features_selection": {
+    "_source": "scripts/evaluation_protocol.py --tag no_balance_features --features v2_no_balance --stage select",
     "_generated_at": "2026-10-09T16:11:15+00:00",
     "_git_hash": "5fee9b3e12b38363c2ff579d2d39c50592ea3333",
     "features": "v2_no_balance",
@@ -40823,8 +40823,8 @@
       }
     }
   },
-  "phase3_final": {
-    "_source": "scripts/run_protocol.py --tag phase3 --features v2_no_balance --stage final",
+  "no_balance_features_final": {
+    "_source": "scripts/evaluation_protocol.py --tag no_balance_features --features v2_no_balance --stage final",
     "_generated_at": "2026-10-09T16:13:01+00:00",
     "_git_hash": "5fee9b3e12b38363c2ff579d2d39c50592ea3333",
     "features": "v2_no_balance",
@@ -43329,8 +43329,8 @@
       }
     }
   },
-  "phase3_balance_ablation": {
-    "_source": "scripts/phase3_summary.py (from scripts/run_protocol.py --tag phase2 / phase3)",
+  "balance_feature_study": {
+    "_source": "scripts/balance_feature_study.py (from scripts/evaluation_protocol.py --tag leak_free_features / no_balance_features)",
     "_generated_at": "2026-10-09T16:14:28+00:00",
     "_git_hash": "5fee9b3e12b38363c2ff579d2d39c50592ea3333",
     "model": "LightGBM 5-seed ensemble, leak-free features",
@@ -43375,8 +43375,8 @@
       "significant": true
     }
   },
-  "phase4_selection": {
-    "_source": "scripts/phase4_autoencoder.py --stage select",
+  "autoencoder_selection": {
+    "_source": "scripts/autoencoder.py --stage select",
     "_generated_at": "2026-10-09T16:55:25+00:00",
     "_git_hash": "cf19f457b8365daa0e13f6a2683cda6d4226a5a9",
     "autoencoder": {
@@ -45775,8 +45775,8 @@
       }
     }
   },
-  "phase4_final": {
-    "_source": "scripts/phase4_autoencoder.py --stage final",
+  "autoencoder_final": {
+    "_source": "scripts/autoencoder.py --stage final",
     "_generated_at": "2026-10-09T17:02:05+00:00",
     "_git_hash": "cf19f457b8365daa0e13f6a2683cda6d4226a5a9",
     "split": "held_out (days 14-16)",
@@ -48319,7 +48319,7 @@
       "ci_high": 0.0015231480250173597,
       "p_two_sided": 0.18,
       "significant": false,
-      "supervised": "phase2/lightgbm ensemble",
+      "supervised": "leak_free_features/lightgbm ensemble",
       "supervised_pr_auc": 0.8632112761543816
     },
     "supervised_blind_spot": {
@@ -48335,8 +48335,8 @@
       "hybrid_score_higher_than_supervised": 17
     }
   },
-  "phase5_rolling": {
-    "_source": "scripts/phase5_rolling.py",
+  "rolling_retraining": {
+    "_source": "scripts/rolling_retraining.py",
     "_generated_at": "2026-10-09T18:02:26+00:00",
     "_git_hash": "cf68561a376e4a83105b746515b519edf22ec094",
     "design": {
@@ -48365,7 +48365,7 @@
       "autoencoder_training": "days t-3 to t-1, no labels, early stopping on day t-1",
       "statistic": "mean of daily PR-AUC; 95% CI from 200 bootstrap resamples of rows within each day",
       "lightgbm_scale_pos_weight": 1,
-      "note": "No setting is tuned in this experiment. It scores days 14-16 as part of the rolling evaluation, with configurations fixed in earlier phases."
+      "note": "No setting is tuned in this experiment. It scores days 14-16 as part of the rolling evaluation, with configurations fixed in earlier studies."
     },
     "by_delay": [
       {
@@ -48894,8 +48894,8 @@
       }
     }
   },
-  "phase5_fallback": {
-    "_source": "scripts/phase5_fallback.py",
+  "stale_model_fallback": {
+    "_source": "scripts/stale_model_fallback.py",
     "_generated_at": "2026-10-09T18:05:01+00:00",
     "_git_hash": "cf68561a376e4a83105b746515b519edf22ec094",
     "split": "held_out (days 14-16)",
@@ -48910,7 +48910,7 @@
       "anomaly_review_threshold": 0.4613161963224405,
       "anomaly_review_quantile": 0.99,
       "threshold_fitted_on": "eval_2 anomaly scores (no labels)",
-      "autoencoder_run": "phase4",
+      "autoencoder_run": "autoencoder",
       "autoencoder_seed": 42
     },
     "fallback_off": {
@@ -48939,8 +48939,8 @@
     "extra_legit_reviewed": 4948,
     "fraud_rescued_from_allow": 0
   },
-  "phase6_monitoring": {
-    "_source": "scripts/run_monitoring.py",
+  "monitoring": {
+    "_source": "scripts/monitoring.py",
     "_generated_at": "2026-11-06T00:36:43+00:00",
     "_git_hash": "24b20b0608c93f0f5fef3f6c74d123aac228351a",
     "model": {
@@ -49587,7 +49587,7 @@
       "destination_balance_error": 0.2755042647770492
     }
   },
-  "phase7_latency": {
+  "api_latency_previous": {
     "_source": "scripts/benchmark_api.py",
     "_generated_at": "2026-10-09T19:05:43+00:00",
     "_git_hash": "3317db10d742cdad0fabf7eba705c1e7690e6931",
@@ -49637,8 +49637,8 @@
       "requests_per_second": 9.364245884209076
     }
   },
-  "v3_ladder": {
-    "_source": "scripts/v3_phase1.py ladder",
+  "model_comparison_ladder": {
+    "_source": "scripts/model_comparison.py ladder",
     "_generated_at": "2026-11-05T08:01:33+00:00",
     "_git_hash": "87f7626dfb46b0437b603102521a58a77660a093",
     "evaluated_on": "days 11-13 (5-seed averages)",
@@ -49765,8 +49765,8 @@
       }
     }
   },
-  "v3_tuning": {
-    "_source": "scripts/v3_phase1.py record",
+  "model_tuning": {
+    "_source": "scripts/model_comparison.py record",
     "_generated_at": "2026-11-05T22:08:12+00:00",
     "_git_hash": "24b20b0608c93f0f5fef3f6c74d123aac228351a",
     "setup": {
@@ -50086,8 +50086,8 @@
     },
     "not_finished": []
   },
-  "v3_weighting_cost_check": {
-    "_source": "scripts/v3_phase1.py cost-check",
+  "weighting_cost_check": {
+    "_source": "scripts/model_comparison.py cost-check",
     "_generated_at": "2026-11-05T12:42:52+00:00",
     "_git_hash": "87f7626dfb46b0437b603102521a58a77660a093",
     "question": "does weighting frauds by log(amount) lower the cost?",
@@ -50162,8 +50162,8 @@
     },
     "kept": false
   },
-  "v3_recipient_feature_check": {
-    "_source": "scripts/v3_phase1.py recipient-check",
+  "recipient_feature_check": {
+    "_source": "scripts/model_comparison.py recipient-check",
     "_generated_at": "2026-11-05T12:44:18+00:00",
     "_git_hash": "87f7626dfb46b0437b603102521a58a77660a093",
     "tested_in_ladder": {
@@ -50180,8 +50180,8 @@
     "rows_checked": 6362620,
     "repeated_sender_recipient_pairs": 0
   },
-  "v3_validation": {
-    "_source": "scripts/v3_phase1.py compare",
+  "model_comparison": {
+    "_source": "scripts/model_comparison.py compare",
     "_generated_at": "2026-11-05T22:53:21+00:00",
     "_git_hash": "24b20b0608c93f0f5fef3f6c74d123aac228351a",
     "evaluated_on": "days 11-13; hyperparameters chosen on folds inside days 5-10",
@@ -51629,8 +51629,8 @@
       }
     }
   },
-  "v3_phase2_decisions": {
-    "_source": "scripts/v3_phase2.py",
+  "calibration_and_thresholds": {
+    "_source": "scripts/calibration_and_thresholds.py",
     "_generated_at": "2026-11-06T00:18:29+00:00",
     "_git_hash": "24b20b0608c93f0f5fef3f6c74d123aac228351a",
     "data": "days 11-13 (the same days the thresholds are chosen on, so these costs are in-sample)",
@@ -52002,8 +52002,8 @@
       }
     }
   },
-  "v3_held_out": {
-    "_source": "scripts/v3_phase3.py",
+  "final_test": {
+    "_source": "scripts/final_test.py",
     "_generated_at": "2026-11-06T00:24:50+00:00",
     "_git_hash": "24b20b0608c93f0f5fef3f6c74d123aac228351a",
     "days": [
@@ -52142,8 +52142,8 @@
     "deploy_v3": true,
     "verdict": "V3 is better on held-out: deploy V3."
   },
-  "phase6_monitoring_v2_superseded": {
-    "_source": "scripts/run_monitoring.py",
+  "monitoring_superseded": {
+    "_source": "scripts/monitoring.py",
     "_generated_at": "2026-10-09T18:06:45+00:00",
     "_git_hash": "cf68561a376e4a83105b746515b519edf22ec094",
     "model": {
@@ -52773,10 +52773,10 @@
       "origin_balance_error": 0.13989449894482314,
       "destination_balance_error": 0.2755042647770492
     },
-    "_superseded": "V2 monitoring, kept for the record. V3 replaced V2 on 6 Nov 2026 (see v3_held_out); phase6_monitoring now holds V3."
+    "_superseded": "V2 monitoring, kept for the record. V3 replaced V2 on 6 Nov 2026 (see final_test); monitoring now holds V3."
   },
-  "v3_curves": {
-    "_source": "scripts/v3_curves.py",
+  "pr_roc_curves": {
+    "_source": "scripts/pr_roc_curves.py",
     "_generated_at": "2026-11-06T07:21:11+00:00",
     "_git_hash": "24b20b0608c93f0f5fef3f6c74d123aac228351a",
     "curves_on": "days 11-13 (validation)",
@@ -54827,8 +54827,8 @@
       }
     }
   },
-  "v1_reported": {
-    "_source": "scripts/record_v1_reported.py (figures as first reported: V1 README, notebooks 05 and 07)",
+  "first_results": {
+    "_source": "scripts/record_first_results.py (figures as first reported: V1 README, notebooks 05 and 07)",
     "_generated_at": "2026-11-06T07:22:01+00:00",
     "_git_hash": "24b20b0608c93f0f5fef3f6c74d123aac228351a",
     "split": "held_out (days 14-16)",
@@ -54888,8 +54888,8 @@
       }
     }
   },
-  "v3_explainability": {
-    "_source": "scripts/v3_explainability.py",
+  "explainability": {
+    "_source": "scripts/explainability.py",
     "_generated_at": "2026-11-06T08:27:52+00:00",
     "_git_hash": "24b20b0608c93f0f5fef3f6c74d123aac228351a",
     "model": {
@@ -55248,7 +55248,7 @@
         "legit_blocked": 4,
         "legit_reviewed_pct": 0.027495876043962773,
         "note": "in-sample for V3: its calibration and thresholds were chosen on these days",
-        "source": "scripts/v3_phase2.py"
+        "source": "scripts/calibration_and_thresholds.py"
       },
       "days_14_16": {
         "n_rows": 1202642,
@@ -55263,13 +55263,13 @@
         "legit_blocked": 3,
         "legit_reviewed_pct": 0.026946630943069677,
         "note": "the one-time held-out test",
-        "source": "scripts/v3_phase3.py"
+        "source": "scripts/final_test.py"
       }
     },
     "caveat": "the whole-balance rule uses the same sender-balance bookkeeping that V3 depends on most (see the balance-feature check), so its strength is a feature of the simulator"
   },
-  "v3_breakdown": {
-    "_source": "scripts/v3_breakdown.py",
+  "breakdown_by_type_and_amount": {
+    "_source": "scripts/breakdown_by_type_and_amount.py",
     "_generated_at": "2026-11-07T18:08:48+00:00",
     "_git_hash": "74ce239a17a18954dcb4e970b27ca21d5ad3c9be",
     "model": {
@@ -55286,7 +55286,7 @@
     "n_rows": 1202642,
     "n_fraud": 822,
     "what_this_is": "a description of the existing held-out result, split into groups; nothing is tuned",
-    "check": "totals match results/metrics.json v3_held_out exactly",
+    "check": "totals match results/metrics.json final_test exactly",
     "quartiles_of": "all held-out transaction amounts",
     "measures": {
       "recall": "share of fraud sent to review or blocked",
@@ -55406,7 +55406,7 @@
       }
     ]
   },
-  "v3_latency": {
+  "api_latency": {
     "_source": "scripts/benchmark_api.py",
     "_generated_at": "2026-11-07T18:37:35+00:00",
     "_git_hash": "6cdf8e2aa9876080bc4bb3ced82ad43d537e67eb",

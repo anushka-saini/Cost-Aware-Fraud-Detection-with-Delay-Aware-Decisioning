@@ -10,13 +10,13 @@ import pandas as pd
 
 from fraud.config import get_settings
 from fraud.data import SPLITS, load_feature_frame
-from fraud.features import FEATURES_V2, TRANSACTION_TYPES
+from fraud.features import LEAK_FREE_FEATURES, TRANSACTION_TYPES
 
 RAW = ["step", "nameOrig", "nameDest", "oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest"]
 
 
 def main():
-    frame = load_feature_frame([*RAW, *FEATURES_V2, "day_bucket", "isFraud"])
+    frame = load_feature_frame([*RAW, *LEAK_FREE_FEATURES, "day_bucket", "isFraud"])
     held = frame[frame["day_bucket"].isin(SPLITS["held_out"])]
     sample = pd.concat([held[held["isFraud"] == 1].sample(100, random_state=1),
                         held[held["isFraud"] == 0].sample(400, random_state=1)]).reset_index(drop=True)
