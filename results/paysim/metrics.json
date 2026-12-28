@@ -5233,8 +5233,8 @@
   },
   "reproduction": {
     "_source": "fraud reproduce --dataset paysim (src/fraud/cli.py)",
-    "_generated_at": "2026-12-27T17:34:19+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-28T05:08:40+00:00",
+    "_git_hash": "1c0151ab954bed0d4297d9333beea9089a38cece",
     "passed": true,
     "tolerance": 1e-06,
     "rerun": false,
@@ -5480,6 +5480,109 @@
       "PASS explainability: 66 numbers (66 bit-identical, largest difference 0), 17 decision values; 0 mismatches, 0 missing",
       "PASS breakdown_by_type_and_amount: 81 numbers (81 bit-identical, largest difference 0), 17 decision values; 0 mismatches, 0 missing",
       "PASS registered_bundle: bundle = fraud_scorer v3, n_models = 5, n_seeds_in_run = 5, max_score_difference_on_calibration_rows = 0.0, calibrator_max_difference = 0.0, thresholds_same = True, features_same = True, stored_metrics_match_record = True"
+    ]
+  },
+  "streaming_latency": {
+    "_source": "python -m fraud.streaming measure --record (src/fraud/streaming/latency.py)",
+    "_generated_at": "2026-12-28T04:43:11+00:00",
+    "_git_hash": null,
+    "what": "time from the traffic generator's send to the sink worker's database write, per transaction",
+    "seconds_per_scenario": 60,
+    "setup": {
+      "scoring_workers": 1,
+      "sink_workers": 1,
+      "topic_partitions": 3,
+      "batch_size": 200,
+      "poll_seconds": 0.2,
+      "omp_num_threads": "2",
+      "cpus": 12,
+      "database": "postgresql"
+    },
+    "scenarios": [
+      {
+        "name": "steady_10",
+        "base_rate": 10,
+        "max_rate": 10,
+        "burst_every_seconds": null,
+        "sent": 600,
+        "stored": 600,
+        "achieved_rate": 9.4,
+        "send_to_stored_ms": {
+          "p50": 24.703,
+          "p95": 48.07369999999998,
+          "p99": 60.63912999999997,
+          "max": 80.46000000000001
+        },
+        "scoring_ms_per_transaction": {
+          "p50": 14.7365,
+          "p95": 29.2045,
+          "p99": 40.36177999999999,
+          "max": 48.438
+        }
+      },
+      {
+        "name": "bursts_50_to_200",
+        "base_rate": 50,
+        "max_rate": 200,
+        "burst_every_seconds": 20,
+        "sent": 3000,
+        "stored": 3000,
+        "achieved_rate": 62.4,
+        "send_to_stored_ms": {
+          "p50": 35.1105,
+          "p95": 77.80044999999998,
+          "p99": 124.98094999999913,
+          "max": 250.374
+        },
+        "scoring_ms_per_transaction": {
+          "p50": 8.061,
+          "p95": 19.664049999999996,
+          "p99": 28.156,
+          "max": 85.339
+        }
+      },
+      {
+        "name": "steady_100",
+        "base_rate": 100,
+        "max_rate": 100,
+        "burst_every_seconds": null,
+        "sent": 6000,
+        "stored": 6000,
+        "achieved_rate": 100.3,
+        "send_to_stored_ms": {
+          "p50": 30.3885,
+          "p95": 55.6594,
+          "p99": 81.91189000000006,
+          "max": 137.06099999999998
+        },
+        "scoring_ms_per_transaction": {
+          "p50": 6.065,
+          "p95": 13.948250000000002,
+          "p99": 20.42292000000002,
+          "max": 55.651
+        }
+      },
+      {
+        "name": "steady_200",
+        "base_rate": 200,
+        "max_rate": 200,
+        "burst_every_seconds": null,
+        "sent": 12000,
+        "stored": 12000,
+        "achieved_rate": 200.8,
+        "send_to_stored_ms": {
+          "p50": 34.7625,
+          "p95": 69.35769999999997,
+          "p99": 99.35510000000001,
+          "max": 143.216
+        },
+        "scoring_ms_per_transaction": {
+          "p50": 3.531,
+          "p95": 9.973,
+          "p99": 13.147260000000006,
+          "max": 53.401
+        }
+      }
     ]
   }
 }

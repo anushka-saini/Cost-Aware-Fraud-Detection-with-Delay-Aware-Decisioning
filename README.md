@@ -121,6 +121,21 @@ Model v3 is several times faster than model v2 was (81.7 ms at the median, one w
 
 Measuring this found a bug, now fixed: the first explanation after a start imports SHAP (about 5 seconds), and it used to do that while holding SQLite's write lock, so other requests failed with "database is locked".
 
+### Streaming
+
+Time from the traffic generator sending a transaction to the sink worker storing its decision in PostgreSQL, through Redpanda and one scoring worker, measured by `python -m fraud.streaming measure --record` inside the Docker stack with the light settings, 60 seconds per rate:
+
+| Traffic | Transactions | Median | 95th percentile | 99th percentile | Slowest |
+|---|---|---|---|---|---|
+| Steady, 10 per second | 600 | 24.7 ms | 48.1 ms | 60.6 ms | 80.5 ms |
+| 50 per second with bursts up to 200 | 3,000 | 35.1 ms | 77.8 ms | 125.0 ms | 250.4 ms |
+| Steady, 100 per second | 6,000 | 30.4 ms | 55.7 ms | 81.9 ms | 137.1 ms |
+| Steady, 200 per second | 12,000 | 34.8 ms | 69.4 ms | 99.4 ms | 143.2 ms |
+
+Every transaction was stored. The scoring cost per transaction falls as traffic rises (median 14.74 ms at 10 per second, 3.53 ms at 200), because the worker scores whatever has arrived as one batch. Source: `streaming_latency` in `results/paysim/metrics.json`.
+
+Two settings mattered. The workers first waited up to a second to fill a batch, which added that wait to most decisions; they now take what has arrived and go. And LightGBM uses every core by default, so three scoring workers on one machine fought over the CPU and fell far behind; the workers now run with `OMP_NUM_THREADS=2`.
+
 ## Architecture
 
 ```mermaid
@@ -150,6 +165,28 @@ There is one definition of every feature and one scoring path. The evaluation sc
 
 The API loads the newest registered model when it starts. With several worker processes, each one follows the version the database marks as active, so a rollback reaches every worker within 10 seconds.
 
+### Streaming pipeline
+
+The payments app calls the API and waits for its answer. The whole company's traffic goes through a stream instead (`src/fraud/streaming`):
+
+```mermaid
+flowchart LR
+    gen["traffic generator<br/>10–200 per second, bursts"] -- transactions --> rp[(Redpanda)]
+    rp -- transactions --> sw["scoring worker<br/>rules, model, thresholds"]
+    sw -- decisions --> rp
+    rp -- decisions --> sk[sink worker]
+    sk --> pg[(PostgreSQL<br/>stream_decisions, cases)]
+    pg --> feed[Dashboard live feed]
+    sw -. bad messages .-> dlq[(dead-letter topics)]
+    sk -. bad messages .-> dlq
+```
+
+- **Same decisions as the API.** The scoring worker calls the same functions as `POST /v1/decisions`: recipient history, features, model, calibration, policy rules and thresholds. `tests/test_streaming.py` sends the same 130 transactions both ways and checks that the decision, probability, rule hits, reasons and summary are identical.
+- **Nothing lost or stored twice.** A worker commits its position in a topic only after its output is safe (decisions acknowledged by the broker, or rows committed to the database). After a crash the last batch is processed again, and the database ignores what it already has: every message carries an event id, and the transaction and decision tables are unique on it. The tests stop the scoring worker at two points and the sink at one, and `tests/test_streaming_kafka.py` kills a real scoring worker process in the middle of 1,500 transactions against Redpanda.
+- **Failures.** Database or broker errors are retried with a pause; if they continue, the worker exits without committing and Docker restarts it. A message that cannot be read, or that fails on its own, goes to `transactions.dead-letter` or `decisions.dead-letter` with the reason, and the rest of the batch carries on.
+- **Order.** Messages are keyed by recipient, so one recipient's payments are scored in order and each sees the history before it.
+- **Step-up.** In the stream there is no customer to type a code, so the sink uses the replay's label: a legitimate customer passes the check, and a fraudulent one does not, which holds the payment and opens a case in the review queue.
+
 ## Running it
 
 **With Docker (one command).** You need Docker Desktop. From the project folder:
@@ -158,7 +195,13 @@ The API loads the newest registered model when it starts. With several worker pr
 docker compose up --build
 ```
 
-Then open http://localhost:5173. This starts PostgreSQL, the API with two workers, and the dashboard, in demo mode. [docs/DEPLOY.md](docs/DEPLOY.md) explains it and how to put it online.
+Then open http://localhost:5173. This starts PostgreSQL, the API with two workers, the dashboard, the payments app (http://localhost:5174) and the streaming pipeline, in demo mode. On a machine with 8 GB of memory, use the light settings: one API worker, less memory for Redpanda and 10 transactions per second:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.light.yml up --build
+```
+
+[docs/DEPLOY.md](docs/DEPLOY.md) explains it and how to put it online.
 
 **Without Docker.** You need Python 3.12 and Node.js 20 or later. The trained models, the demo data and all result files are in the repository, so nothing needs to be downloaded or retrained.
 
@@ -196,7 +239,7 @@ Open http://localhost:5173 and sign in:
 | Admin | `admin` | `admin123` | All of that, plus monitoring, the model lab, threshold proposals, model rollback, policy changes and API keys |
 | Second admin | `approver` | `approver123` | The same as admin. Use it to approve a policy change that `admin` proposed |
 
-Go to **Live feed** and press **Start**. Transactions sent to review appear in the **Review queue**.
+Go to **Live feed**. With Docker it shows the streaming pipeline's decisions as they are stored (**Company traffic**). Without a broker, choose **Demo replay** and press **Start**: the API replays held-out transactions to your browser. Transactions sent to review appear in the **Review queue**.
 
 **Demo payments app.** A small mock wallet in `demo-app/` that pays through the decisions API with the demo API key, so you can see APPROVE, STEP_UP (with a simulated text-message code) and BLOCK from the customer's side. With the API running:
 
@@ -211,10 +254,15 @@ Open http://127.0.0.1:5174. The five ready-made payments are real held-out trans
 ### Tests
 
 ```bash
-pytest                    # 169 tests; those needing the PaySim data skip themselves if it is absent
+pytest                    # those needing the PaySim data or a broker skip themselves if it is absent
 pytest -m reproduction    # the model v3 reproduction gate (about 45 minutes)
 ruff check src scripts tests app.py
 python scripts/smoke_test.py      # starts a real server and walks the demo path
+
+# Against Redpanda (docker compose up -d redpanda): kill a scoring worker mid-stream
+FRAUD_TEST_KAFKA_BOOTSTRAP=127.0.0.1:19092 pytest -m kafka
+# The whole suite on PostgreSQL instead of SQLite (its tables are dropped)
+FRAUD_TEST_DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/fraud_test pytest
 ```
 
 ## The dashboard

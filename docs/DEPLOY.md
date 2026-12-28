@@ -17,7 +17,13 @@ You need Docker Desktop. From the project folder:
 docker compose up --build
 ```
 
-The first build takes a while (it installs Python, PyTorch and the dashboard). When it is ready:
+On a machine with 8 GB of memory, add the light settings (one API worker, 256 MB for Redpanda, 10 transactions per second):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.light.yml up --build
+```
+
+The first build takes a while (it installs Python and builds the dashboard). When it is ready:
 
 | What | Address |
 |---|---|
@@ -25,12 +31,21 @@ The first build takes a while (it installs Python, PyTorch and the dashboard). W
 | API | http://localhost:8000 |
 | API documentation | http://localhost:8000/docs |
 | Service status | http://localhost:8000/status |
+| Payments app | http://localhost:5174 |
+| Kafka address for local tools | 127.0.0.1:19092 |
 
-This starts three containers:
+This starts these containers:
 
 - **db**: PostgreSQL 16. Data is kept in a Docker volume, so it survives a restart.
 - **api**: the FastAPI service with two worker processes. Before the workers start, it applies the database migrations and runs the one-time setup (tables, demo users, model versions, demo history).
 - **frontend**: the dashboard.
+- **payments-app**: the mock wallet in `demo-app/`, which calls the decisions API with the demo key.
+- **redpanda**: a Kafka-compatible broker in one container. Its topics are `transactions`, `decisions` and a dead-letter topic for each.
+- **traffic**: replays held-out transactions into `transactions` (`FRAUD_TRAFFIC_RATE`, default 50 per second, with bursts up to 200).
+- **scoring-worker**: reads `transactions`, decides each one exactly as `POST /v1/decisions` would, writes `decisions`.
+- **sink-worker**: writes the decisions, and a case for each held payment, to PostgreSQL. The dashboard's live feed reads them from there.
+
+To run more scoring workers: `docker compose up -d --scale scoring-worker=3` (the topics have 3 partitions, so more than 3 would sit idle).
 
 It runs in demo mode, so the login page shows the demo accounts (`analyst` / `analyst123` and `admin` / `admin123`).
 
@@ -63,7 +78,7 @@ git push origin <your-branch>
 1. Go to https://dashboard.render.com and sign in with GitHub.
 2. Click **New** → **Blueprint**.
 3. Choose the repository `Cost-Aware-Fraud-Detection-with-Delay-Aware-Decisioning` and the branch.
-4. Render reads `render.yaml` and shows two things to create: the `fraud-api` web service and the `fraud-db` database. It asks for one value, `FRAUD_CORS_ORIGINS`. For now type `http://localhost:5173` (you will change it in part 4).
+4. Render reads `render.yaml` and shows two things to create: the `fraud-api` web service and the `fraud-db` database. It asks for one value, `FRAUD_CORS_ORIGINS`. For now type `http://localhost:5173` (you will change it in section 4).
 5. Click **Apply**. The first build takes about 10 minutes.
 6. When it says **Live**, copy the API's address, for example `https://fraud-api-xxxx.onrender.com`.
 7. Check it works: open `https://fraud-api-xxxx.onrender.com/status`. You should see `"status": "ok"` and `"backend": "postgresql"`.
@@ -77,7 +92,7 @@ git push origin <your-branch>
 
    | Name | Value |
    |---|---|
-   | `VITE_API_URL` | the API address from part 2, e.g. `https://fraud-api-xxxx.onrender.com` |
+   | `VITE_API_URL` | the API address from section 2, e.g. `https://fraud-api-xxxx.onrender.com` |
 
 5. Click **Deploy**. Copy the dashboard's address, for example `https://fraud-dashboard.vercel.app`.
 
@@ -93,7 +108,7 @@ npx vercel --prod
 ### 4. Tell the API where the dashboard is
 
 1. On Render, open `fraud-api` → **Environment**.
-2. Change `FRAUD_CORS_ORIGINS` to the dashboard address from part 3, e.g. `https://fraud-dashboard.vercel.app` (no slash at the end).
+2. Change `FRAUD_CORS_ORIGINS` to the dashboard address from section 3, e.g. `https://fraud-dashboard.vercel.app` (no slash at the end).
 3. Save. Render restarts the API.
 
 ### 5. Check it
@@ -111,6 +126,7 @@ These were true when this was written (November 2026). Check Render's pricing pa
 - **The API goes to sleep** after about 15 minutes without visitors. The next visit wakes it, which takes about a minute. Before a presentation, open the dashboard a few minutes early.
 - **Memory is limited to 512 MB.** The deployed model (model v3) has no autoencoder, so the API never loads PyTorch while scoring. If you roll back to model v2, which carries the autoencoder, PyTorch is loaded and takes a large share of the memory; if Render's logs then show the service running out of memory, that is the cause.
 - **The free PostgreSQL database is deleted after 30 days.** That is enough for the presentation. Redeploying creates a new one; the setup step fills it again on start.
+- **There is no broker.** Render's free plan has no Kafka, so the streaming pipeline does not run there. The live feed then has nothing under **Company traffic** and opens **Demo replay**, where the API itself replays held-out transactions to the browser through the same scoring path.
 
 ---
 
@@ -130,6 +146,8 @@ The API reads its settings from environment variables. The most important ones:
 | `FRAUD_RATE_LIMIT_PER_MINUTE` | Requests per minute per visitor (0 turns it off) | `300` |
 | `FRAUD_LOGIN_ATTEMPTS_PER_MINUTE` | Login attempts per minute per visitor | `20` (default) |
 | `WEB_CONCURRENCY` | Number of API worker processes | `1` on the free plan |
+| `FRAUD_KAFKA_BOOTSTRAP_SERVERS` | Broker address for the streaming workers | not used |
+| `FRAUD_STREAM_BATCH_SIZE`, `FRAUD_TOPIC_PARTITIONS` | Most messages a worker handles in one database transaction (200); partitions per topic (3) | not used |
 | `PORT` | Port to listen on. Hosting platforms set it themselves | set by Render |
 
 The dashboard has one setting, `VITE_API_URL`, used when it is built. Leave it empty locally; the development server forwards `/api` to the API.
@@ -160,6 +178,7 @@ With `WEB_CONCURRENCY` above 1 there are several API processes. Three things mak
 - The automated tests (`pytest`) cover the status endpoint, demo mode, the production settings check, the security headers, the size limit, the login limit, running the setup twice, and workers following a rollback.
 - The container's start sequence was run on this laptop without Docker, on an empty SQLite database, with the production settings Render uses (`FRAUD_ENVIRONMENT=production`, demo mode, a random token secret, a CORS address). The migrations ran, the setup step prepared the database, and the API served model v3: `/status`, sign-in, scoring, the Model lab and Explainability data all worked, with the production security headers. The API process stayed well under Render's 512 MB, and PyTorch was not loaded.
 - The API has been run on PostgreSQL 17 with 1, 2 and 4 workers, with the same start-up steps as the container (setup once, then the workers), by `scripts/benchmark_api.py`. Every request in those runs succeeded. The timings are in the README.
-- `docker compose up` itself has not been run. Docker Desktop on this laptop fails to start ("Docker Desktop is unable to start"), and drive C: has little free space for the images. To try it: free some space on C: or move Docker's disk image to D: (Docker Desktop → Settings → Resources → Advanced → Disk image location), then run `docker compose up --build`.
-- The CI workflow (`.github/workflows/ci.yml`) builds and starts the full `docker compose` stack on PostgreSQL and scores a transaction through it on every push. It has not run on GitHub yet; it will on the first push, and that is the first full test of the Docker and PostgreSQL path.
+- `docker compose up` has been run on this laptop, with and without the light settings: the API applied the migrations to an existing database, the workers created the topics, and decisions reached PostgreSQL and the live feed. The whole test suite also passes on PostgreSQL 16 (`FRAUD_TEST_DATABASE_URL`).
+- Docker keeps its images in one disk file that only grows. On this laptop it filled drive C:, which stopped Docker; its disk image now lives on D: (Docker Desktop → Settings → Resources → Advanced → Disk image location).
+- The CI workflow (`.github/workflows/ci.yml`) builds and starts the full `docker compose` stack, checks that streamed decisions reach PostgreSQL, and runs the test that kills a scoring worker against Redpanda.
 - The public deployment above has not been done yet. It needs your Render and Vercel accounts.
