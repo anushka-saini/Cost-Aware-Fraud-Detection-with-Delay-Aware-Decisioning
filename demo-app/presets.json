@@ -1,0 +1,105 @@
+{
+  "_source": "scripts/build_demo_app_data.py",
+  "_what": "Real held-out transactions (days 14-16) from api/data/replay.csv, row numbers counted from 1. Each gets the stated decision from the serving model and the starting policy on a fresh service, after the live feed, and after being sent up to three times.",
+  "model": {
+    "name": "fraud_scorer",
+    "version": "v3"
+  },
+  "presets": [
+    {
+      "id": "everyday",
+      "title": "Pay a friend",
+      "decision": "APPROVE",
+      "row": 124,
+      "actual_fraud": 0,
+      "transaction": {
+        "step": 346,
+        "type": "TRANSFER",
+        "nameOrig": "C24589045",
+        "nameDest": "C1134859651",
+        "amount": 6684.16,
+        "oldbalanceOrg": 0.0,
+        "newbalanceOrig": 0.0,
+        "oldbalanceDest": 562209.7,
+        "newbalanceDest": 568893.86
+      },
+      "fraud_probability_fresh": 3.7429748141187404e-07
+    },
+    {
+      "id": "shop",
+      "title": "Pay a shop",
+      "decision": "APPROVE",
+      "row": 12,
+      "actual_fraud": 0,
+      "transaction": {
+        "step": 345,
+        "type": "PAYMENT",
+        "nameOrig": "C458458691",
+        "nameDest": "M1195274785",
+        "amount": 4605.37,
+        "oldbalanceOrg": 0.0,
+        "newbalanceOrig": 0.0,
+        "oldbalanceDest": 0.0,
+        "newbalanceDest": 0.0
+      },
+      "fraud_probability_fresh": 3.892376127174008e-07
+    },
+    {
+      "id": "verify",
+      "title": "Unusual transfer: verify it is you",
+      "decision": "STEP_UP",
+      "row": 25,
+      "actual_fraud": 0,
+      "transaction": {
+        "step": 345,
+        "type": "CASH_OUT",
+        "nameOrig": "C468615094",
+        "nameDest": "C117257548",
+        "amount": 256796.66,
+        "oldbalanceOrg": 305604.0,
+        "newbalanceOrig": 48807.34,
+        "oldbalanceDest": 99796.21,
+        "newbalanceDest": 356592.88
+      },
+      "fraud_probability_fresh": 0.029835078724681666
+    },
+    {
+      "id": "fraud",
+      "title": "Account takeover: the balance is emptied",
+      "decision": "BLOCK",
+      "row": 7,
+      "actual_fraud": 1,
+      "transaction": {
+        "step": 341,
+        "type": "TRANSFER",
+        "nameOrig": "C435054778",
+        "nameDest": "C1175951060",
+        "amount": 127528.92,
+        "oldbalanceOrg": 127528.92,
+        "newbalanceOrig": 0.0,
+        "oldbalanceDest": 0.0,
+        "newbalanceDest": 0.0
+      },
+      "fraud_probability_fresh": 0.9999989096654702
+    },
+    {
+      "id": "cash_out",
+      "title": "Cash-out after a takeover",
+      "decision": "BLOCK",
+      "row": 8,
+      "actual_fraud": 1,
+      "transaction": {
+        "step": 342,
+        "type": "CASH_OUT",
+        "nameOrig": "C1242285764",
+        "nameDest": "C231206741",
+        "amount": 348952.97,
+        "oldbalanceOrg": 348952.97,
+        "newbalanceOrig": 0.0,
+        "oldbalanceDest": 203323.19,
+        "newbalanceDest": 552276.17
+      },
+      "fraud_probability_fresh": 0.9976861229043862
+    }
+  ]
+}

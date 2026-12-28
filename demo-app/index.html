@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Demo wallet (simulated data)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232459d6'/%3E%3Cpath d='M7 12h10M13 8l4 4-4 4' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="phone" aria-live="polite">
+    <div class="demo-banner" role="note">Demo app with simulated data. No real money moves.</div>
+    <header class="app-bar">
+      <div class="brand">Demo wallet</div>
+      <div class="api-state" id="api-state">connecting…</div>
+    </header>
+
+    <!-- Send money -->
+    <section id="screen-send" class="screen">
+      <h1>Send money</h1>
+      <div class="account">
+        <div class="label">From</div>
+        <div class="account-name" id="from-name">–</div>
+        <div class="account-balance" id="from-balance">–</div>
+      </div>
+
+      <div class="presets">
+        <div class="label">Try a real payment from the test data</div>
+        <div class="preset-list" id="preset-list"></div>
+      </div>
+
+      <form id="send-form" novalidate>
+        <label class="label" for="recipient">To</label>
+        <select id="recipient" required></select>
+        <label class="label" for="amount">Amount</label>
+        <input id="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" required />
+        <div class="form-note" id="form-note"></div>
+        <button type="submit" class="primary" id="send-button">Send</button>
+      </form>
+    </section>
+
+    <!-- Checking -->
+    <section id="screen-checking" class="screen hidden" aria-busy="true">
+      <div class="spinner" aria-hidden="true"></div>
+      <h1 class="center">Checking…</h1>
+      <p class="center muted">Your payment is being checked for fraud.</p>
+    </section>
+
+    <!-- One-time code -->
+    <section id="screen-otp" class="screen hidden">
+      <div class="result-icon review" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" /></svg>
+      </div>
+      <h1 class="center">Confirm it is you</h1>
+      <p class="center" id="otp-reason"></p>
+      <div class="sms" id="sms" role="status"></div>
+      <form id="otp-form" novalidate>
+        <label class="label" for="otp">Code from the text message</label>
+        <input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" />
+        <div class="form-note" id="otp-note"></div>
+        <button type="submit" class="primary">Confirm payment</button>
+        <button type="button" class="secondary" id="otp-cancel">Cancel payment</button>
+      </form>
+    </section>
+
+    <!-- Result -->
+    <section id="screen-result" class="screen hidden">
+      <div class="result-icon" id="result-icon" aria-hidden="true"></div>
+      <h1 class="center" id="result-title"></h1>
+      <p class="center amount-line" id="result-amount"></p>
+      <p class="center" id="result-summary"></p>
+      <ul class="reasons" id="result-reasons"></ul>
+      <button type="button" class="primary" id="done">Done</button>
+    </section>
+
+    <details class="tech" id="tech">
+      <summary>What the API returned</summary>
+      <dl id="tech-list"></dl>
+    </details>
+  </main>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
