@@ -80,7 +80,7 @@ Drag the **Review threshold** slider slowly to the right.
 
 Press **Reset**.
 
-### 3:40 Model lab: how V3 earned its place (60 seconds)
+### 3:40 Model lab: how model v3 earned its place (60 seconds)
 
 Click **Model lab**. Point at the version history.
 
@@ -88,7 +88,7 @@ Click **Model lab**. Point at the version history.
 
 Scroll to the held-out test.
 
-> "Then I wrote down the rule before looking: V3 replaces V2 only if it is significantly better and not more expensive. It ran once. V3 won: PR-AUC up by about 0.01, cost down by 1,158, still no fraud let through."
+> "Then I wrote down the rule before looking: model v3 replaces model v2 only if it is significantly better and not more expensive. It ran once. Model v3 won: PR-AUC up by about 0.01, cost down by 1,158, still no fraud let through."
 
 Scroll to the leaderboard.
 
@@ -98,7 +98,7 @@ Scroll to the leaderboard.
 
 Check the third terminal: the job prints its decision as JSON at the end. Then refresh the **Model lab** and scroll to **Retraining gate: the latest run**.
 
-> "The job finished. It retrained V3's settings on days 5 to 10 and judged both models on days 11 to 13. The challenger scored 0.8827 against 0.8820 for the model that is serving, but the 95% interval of the difference runs from below zero to above it, so it is not significantly better, and the gate keeps V3."
+> "The job finished. It retrained model v3's settings on days 5 to 10 and judged both models on days 11 to 13. The challenger scored 0.8827 against 0.8820 for the model that is serving, but the 95% interval of the difference runs from below zero to above it, so it is not significantly better, and the gate keeps model v3."
 
 Point at the labels line.
 
@@ -116,9 +116,9 @@ All from `results/metrics.json`.
 
 | Question | Answer |
 |---|---|
-| Deployed model | V3: average of 5 tuned LightGBM models, Platt-calibrated, 16 inputs |
+| Deployed model | Model v3: average of 5 tuned LightGBM models, Platt-calibrated, 16 inputs |
 | Held-out PR-AUC | 0.8730, 95% CI 0.8474 to 0.8927 |
-| V3 minus V2 on held-out | PR-AUC +0.0098 (CI +0.0057 to +0.0149); cost −1,158 (CI −1,286.1 to −1,026.9) |
+| Model v3 minus model v2 on held-out | PR-AUC +0.0098 (CI +0.0057 to +0.0149); cost −1,158 (CI −1,286.1 to −1,026.9) |
 | Frauds let through | 0 of 822 |
 | Legitimate traffic reviewed | 2.69% |
 | Wrongful blocks | 3 of 1,201,820 |
@@ -126,12 +126,12 @@ All from `results/metrics.json`.
 | Total cost | 32,586 (blocking nothing: 1,362,518,395.67) |
 | Thresholds | review from 0.000316, block from 0.71 |
 | Safety margin | the probabilities can be off by ×2.17 before the next fraud slips through |
-| Without balance features (V2 study) | PR-AUC 0.5028 |
+| Without balance features (model v2 study) | PR-AUC 0.5028 |
 | Autoencoder as a fraud detector | PR-AUC 0.0541 on days 11–13; now used only for monitoring |
 | Stress test | adding 500 or more to the balance inputs lets 113 of 822 frauds through; monitoring alerts |
 | Best hand-written rule on held-out | rule engine, cost 196,675, 1 fraud let through, 16.35% of traffic reviewed |
-| Retraining gate (as of day 16) | challenger 0.8827 vs V3 0.8820 PR-AUC on days 11–13, difference +0.0006 (CI −0.0023 to +0.0039): keep V3 |
-| Speed | 15.0 to 24.5 ms per request at the median (V3, laptop, SQLite or PostgreSQL) |
+| Retraining gate (as of day 16) | challenger 0.8827 vs model v3 0.8820 PR-AUC on days 11–13, difference +0.0006 (CI −0.0023 to +0.0039): keep model v3 |
+| Speed | 15.0 to 24.5 ms per request at the median (model v3, laptop, SQLite or PostgreSQL) |
 | Tests | 98, including a train/serve parity test |
 
 ## Questions you should expect
@@ -142,7 +142,7 @@ All from `results/metrics.json`.
 
 **"Is the deep learning doing anything?"** Not much on this data. The best neural network (an MLP) was significantly worse than the tree models, and the other neural networks were worse still. The autoencoder is now a monitor: it tracks how many transactions look unusual, and that share stayed in its expected band.
 
-**"Did you look at the test set?"** The held-out days were looked at in earlier versions, so they are not brand new. For V3, every choice was made on days 5–13, the decision rule was written into the script first, and the script that scores the held-out days refuses to run twice.
+**"Did you look at the test set?"** The held-out days were looked at in earlier versions, so they are not brand new. For model v3, every choice was made on days 5–13, the decision rule was written into the script first, and the script that scores the held-out days refuses to run twice.
 
 **"What does delay-aware mean here?"** The retraining job only uses labels that have matured, and a new model only replaces the old one if it is significantly better on recent labelled data. On this dataset, delays of up to three days made almost no difference, so I am not claiming a benefit, only that the mechanism is built and tested.
 

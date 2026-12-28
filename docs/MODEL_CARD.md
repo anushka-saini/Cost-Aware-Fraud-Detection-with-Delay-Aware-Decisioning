@@ -1,6 +1,6 @@
 # Model card: fraud_scorer v3
 
-A short, honest description of the model this project deploys: what it is for, what it was trained and tested on, how well it does, and where it breaks. Every number here is copied from `results/metrics.json`; the section and the script that wrote it are given next to each table.
+A short, honest description of the model this project deploys: what it is for, what it was trained and tested on, how well it does, and where it breaks. Every number here is copied from `results/metrics.json`; the section and the script that wrote it are given next to each table. Model v3 is the tuned final model; it replaced model v2 (leak-free model), which replaced model v1 (first model).
 
 ## The model
 
@@ -13,7 +13,7 @@ A short, honest description of the model this project deploys: what it is for, w
 | Decisions | ALLOW below 0.000316, REVIEW from 0.000316 up to 0.71, BLOCK at 0.71 and above. Chosen on days 11–13 |
 | Inputs | 16: the amount, the sender's and recipient's balance mismatch, a zero-balance flag, five recipient-history counts and averages, the time of day (two columns) and the transaction type (five columns) |
 | Explanations | SHAP values for every flagged transaction, turned into three plain-English reasons |
-| Replaced | V2 (same family, default settings), on 6 November 2026, after the held-out test below |
+| Replaced | Model v2 (same family, default settings), on 6 November 2026, after the held-out test below |
 
 ## Intended use
 
@@ -40,13 +40,13 @@ PaySim: 6,362,620 simulated transactions over 743 hours, 8,213 of them fraud (0.
 | 11–13 | Comparing models, calibration, thresholds |
 | 14–16 | The held-out test, run once at the end: 1,202,642 transactions, 822 fraud |
 
-Days 14–16 are not completely fresh: the first version of the project (V1) tuned on them, and V2 was scored on them. V3 made every choice on days 5–13 and looked at days 14–16 once.
+Days 14–16 are not completely fresh: the first version of the project (model v1) tuned on them, and model v2 was scored on them. Model v3 made every choice on days 5–13 and looked at days 14–16 once.
 
 ## Results on the held-out days (14–16)
 
-The rule was written into the test script before it ran: V3 replaces V2 only if its PR-AUC is significantly higher (paired bootstrap, 95%) and its cost is not significantly higher. The script refuses to run a second time.
+The rule was written into the test script before it ran: model v3 replaces model v2 only if its PR-AUC is significantly higher (paired bootstrap, 95%) and its cost is not significantly higher. The script refuses to run a second time.
 
-| | V3 | V2 | V3 − V2, 95% interval |
+| | Model v3 | Model v2 | Model v3 − model v2, 95% interval |
 |---|---|---|---|
 | PR-AUC | 0.8730 (0.8474 to 0.8927) | 0.8632 | +0.0098 (+0.0057 to +0.0149) |
 | ROC-AUC | 0.9990 (0.9987 to 0.9992) | 0.9989 | +0.00009 |
@@ -57,7 +57,7 @@ The rule was written into the test script before it ran: V3 replaces V2 only if 
 | Fraud blocked at once (block recall) | 77.4% | 77.0% | |
 | Precision of blocks | 99.5% | 99.5% | |
 
-Source: `v3_held_out` (`scripts/v3_phase3.py`). Intervals: 200 bootstrap resamples.
+Source: `final_test` (`scripts/final_test.py`). Intervals: 200 bootstrap resamples.
 
 The total cost is 0 for missed fraud + 3 wrongful blocks × 5 + 32,571 reviews × 1 = 32,586.
 
@@ -65,26 +65,26 @@ The total cost is 0 for missed fraud + 3 wrongful blocks × 5 + 32,571 reviews �
 
 | On days 14–16 | Total cost | Frauds let through |
 |---|---|---|
-| **V3** | **32,586** | **0** |
+| **Model v3** | **32,586** | **0** |
 | Best hand-written rule (a rule engine, picked on days 5–10) | 196,675 | 1 |
 | Send every transaction to review | 1,202,642 | 0 |
 | Block nothing | 1,362,518,395.67 | 822 |
 
-Sources: `rule_baselines` (`scripts/rule_baselines.py`), `v3_held_out`. The rule engine blocks a transfer or cash-out of the sender's whole balance and PaySim's own flag, and reviews transfers and cash-outs of 228,093.63 or more. It is strong for the same reason the model is: the whole-balance rule uses the simulator's bookkeeping.
+Sources: `rule_baselines` (`scripts/rule_baselines.py`), `final_test`. The rule engine blocks a transfer or cash-out of the sender's whole balance and PaySim's own flag, and reviews transfers and cash-outs of 228,093.63 or more. It is strong for the same reason the model is: the whole-balance rule uses the simulator's bookkeeping.
 
 ### Calibration
 
-On day 13 (Platt fitted on days 11–12): Brier score 0.000137, expected calibration error 0.000039, mean predicted probability 0.058% against an actual fraud rate of 0.062%. Source: `v3_curves` (`scripts/v3_curves.py`).
+On day 13 (Platt fitted on days 11–12): Brier score 0.000137, expected calibration error 0.000039, mean predicted probability 0.058% against an actual fraud rate of 0.062%. Source: `pr_roc_curves` (`scripts/pr_roc_curves.py`).
 
 ### Where it catches fraud
 
-Every fraud on days 14–16 was sent to review or blocked, in every transaction type and every amount quartile. How much is blocked at once, and how much legitimate traffic is reviewed, differs by group; the Explainability page shows the table. Source: `v3_breakdown` (`scripts/v3_breakdown.py`).
+Every fraud on days 14–16 was sent to review or blocked, in every transaction type and every amount quartile. How much is blocked at once, and how much legitimate traffic is reviewed, differs by group; the Explainability page shows the table. Source: `breakdown_by_type_and_amount` (`scripts/breakdown_by_type_and_amount.py`).
 
 ## Failure modes
 
-**1. It depends on the simulator's balance bookkeeping.** The sender's balance mismatch is the strongest input (SHAP, `v3_explainability`). When the same model family was retrained without the three balance inputs, PR-AUC fell from 0.8632 to 0.5028, and 38.58% of legitimate traffic would have needed review (`phase3_balance_ablation`, measured on V2). Real payment systems rarely leave such clean traces, so these results are an upper bound, not a forecast.
+**1. It depends on the simulator's balance bookkeeping.** The sender's balance mismatch is the strongest input (SHAP, `explainability`). When the same model family was retrained without the three balance inputs, PR-AUC fell from 0.8632 to 0.5028, and 38.58% of legitimate traffic would have needed review (`balance_feature_study`, measured on model v2). Real payment systems rarely leave such clean traces, so these results are an upper bound, not a forecast.
 
-**2. A small shift in those inputs lets fraud through.** The stress test adds a constant to both balance-mismatch inputs on days 14–16 (`phase6_monitoring`, `scripts/run_monitoring.py`):
+**2. A small shift in those inputs lets fraud through.** The stress test adds a constant to both balance-mismatch inputs on days 14–16 (`monitoring`, `scripts/monitoring.py`):
 
 | Shift | PR-AUC | Frauds let through | Total cost | Monitoring alert |
 |---|---|---|---|---|
@@ -94,7 +94,7 @@ Every fraud on days 14–16 was sent to review or blocked, in every transaction 
 
 Adding 500 is enough: 113 frauds are allowed and the cost goes up more than 400 times. The PSI alert fires, so the monitoring notices, but it does not prevent the damage. Someone has to act on the alert.
 
-**3. The cost cliff.** The review threshold sits 2.17 times (in odds) below the point where the next fraud would slip under it (`v3_phase2_decisions`). If every probability shrank by more than that, one fraud would be allowed and the cost on days 11–13 would jump from 32,519 to 566,697.41.
+**3. The cost cliff.** The review threshold sits 2.17 times (in odds) below the point where the next fraud would slip under it (`calibration_and_thresholds`). If every probability shrank by more than that, one fraud would be allowed and the cost on days 11–13 would jump from 32,519 to 566,697.41.
 
 **4. Few frauds.** 822 frauds on the held-out days. The intervals above are wide for that reason, and small differences between models are not real differences.
 
@@ -102,7 +102,7 @@ Adding 500 is enough: 113 frauds are allowed and the cost goes up more than 400 
 
 **6. Assumed costs.** 5 and 1 are assumptions, not business figures. With different costs, other thresholds would be cheaper.
 
-**7. No label-delay benefit.** Retraining with labels that arrive late was built and tested. On this data a delay of up to 2 days made no significant difference, and the fallback rule rescued no fraud (`phase5_rolling`, `phase5_fallback`).
+**7. No label-delay benefit.** Retraining with labels that arrive late was built and tested. On this data a delay of up to 2 days made no significant difference, and the fallback rule rescued no fraud (`rolling_retraining`, `stale_model_fallback`).
 
 ## Monitoring in place
 

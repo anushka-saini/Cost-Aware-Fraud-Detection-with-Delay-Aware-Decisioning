@@ -1,5 +1,5 @@
 {
-  "_source": "scripts/v3_explainability.py",
+  "_source": "scripts/explainability.py",
   "model": "fraud_scorer v3",
   "days": [
     14,

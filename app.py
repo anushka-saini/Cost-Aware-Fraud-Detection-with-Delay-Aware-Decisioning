@@ -52,7 +52,7 @@ st.set_page_config(
 # ---------------------------------------------------------------------------
 # Preset scenarios: the same five real held-out transactions as the
 # dashboard's Explainability page, picked by fixed rules in
-# scripts/v3_explainability.py (two of them are the model's mistakes or
+# scripts/explainability.py (two of them are the model's mistakes or
 # near-mistakes, on purpose).
 # ---------------------------------------------------------------------------
 def load_presets():
@@ -220,7 +220,7 @@ for row_start in range(0, len(buttons), 3):
                 st.rerun()
 
 if not PRESETS:
-    st.warning(f"`{SCENARIOS_PATH}` not found. Run `python scripts/v3_explainability.py` to create the scenarios.")
+    st.warning(f"`{SCENARIOS_PATH}` not found. Run `python scripts/explainability.py` to create the scenarios.")
 
 if demo_df is None:
     st.warning(

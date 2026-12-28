@@ -4,7 +4,7 @@
 #
 #   make DATASET=paysim            all stages
 #   make DATASET=paysim stage-05   up to stage 05
-#   make reproduce                 the V3 reproduction gate on PaySim
+#   make reproduce                 the model v3 reproduction gate on PaySim
 #   make test                      the fast test suite
 #
 # Without make: fraud run --dataset paysim --all
