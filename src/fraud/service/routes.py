@@ -323,9 +323,10 @@ def list_cases(status: str | None = Query(default="open", description="open, app
     if type:
         query = query.where(Transaction.type == type)
     if q:
-        like = f"%{q}%"
-        query = query.where(or_(Transaction.name_dest.like(like), Transaction.name_orig.like(like),
-                                AnalystCase.assessment_id.like(like)))
+        # autoescape: "_" and "%" in the search text match themselves, not any character.
+        query = query.where(or_(Transaction.name_dest.contains(q, autoescape=True),
+                                Transaction.name_orig.contains(q, autoescape=True),
+                                AnalystCase.assessment_id.contains(q, autoescape=True)))
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     cases = db.scalars(query.order_by(CASE_SORTS[sort], AnalystCase.id).limit(limit).offset(offset)).all()
     counts = dict(db.execute(select(AnalystCase.status, func.count()).group_by(AnalystCase.status)).all())
@@ -597,8 +598,8 @@ def _audit_query(actor, action, entity_type, q):
     if entity_type:
         query = query.where(AuditLog.entity_type == entity_type)
     if q:
-        like = f"%{q}%"
-        query = query.where(or_(AuditLog.entity_id.like(like), AuditLog.actor.like(like), AuditLog.action.like(like)))
+        query = query.where(or_(AuditLog.entity_id.contains(q, autoescape=True), AuditLog.actor.contains(q, autoescape=True),
+                                AuditLog.action.contains(q, autoescape=True)))
     return query
 
 

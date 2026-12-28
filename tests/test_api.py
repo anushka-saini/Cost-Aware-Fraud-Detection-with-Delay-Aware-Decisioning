@@ -211,6 +211,7 @@ def test_queue_sorting_filtering_and_bulk_decisions(client, analyst):
     assert listing["total"] == 3 and listing["counts_by_status"] == {"open": 3}
     assert [c["name_dest"] for c in listing["cases"]] == ["C_A", "C_B", "C_C"]
     assert client.get("/cases", params={"q": "C_B"}, headers=analyst).json()["total"] == 1
+    assert client.get("/cases", params={"q": "%"}, headers=analyst).json()["total"] == 0     # not a wildcard
     assert client.get("/cases", params={"sort": "nonsense"}, headers=analyst).status_code == 422
     ids = [c["id"] for c in listing["cases"]]
     bulk = client.post("/cases/bulk-decision", json={"case_ids": [*ids[:2], 424242], "action": "approve",
