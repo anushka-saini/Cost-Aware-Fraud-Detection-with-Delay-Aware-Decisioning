@@ -4,6 +4,7 @@ the active scorer, the SQL feature store, scoring-and-recording, and the audit l
 import time
 import uuid
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import timedelta
 
 import pandas as pd
@@ -153,12 +154,55 @@ def _reasons(scorer: Scorer, row: pd.DataFrame, scored) -> list[str]:
     return scorer.top_reasons(row) if scored["tier"] != "ALLOW" else []
 
 
+@dataclass
+class Evaluation:
+    """The model's view of one raw transaction: its features, scores and reasons."""
+    features: dict
+    row: pd.DataFrame
+    scored: pd.Series
+    reasons: list[str]
+
+
+def evaluate(scorer: Scorer, txns: list[dict], histories: list[tuple[list, list]]) -> list[Evaluation]:
+    """Score raw transactions whose recipient histories (steps, amounts) are known.
+
+    The API scores one transaction and the scoring worker a batch; both come
+    through here. Rows are scored together per day, which gives exactly the
+    same numbers as scoring each row alone and is about a hundred times faster.
+    """
+    features = [compute_online_features(
+        history_steps=steps, history_amounts=amounts, step=txn["step"], type=txn["type"], amount=txn["amount"],
+        old_balance_origin=txn["oldbalanceOrg"], new_balance_origin=txn["newbalanceOrig"],
+        old_balance_destination=txn["oldbalanceDest"], new_balance_destination=txn["newbalanceDest"],
+    ) for txn, (steps, amounts) in zip(txns, histories, strict=True)]
+    frame = to_model_frame(features, scorer.base_columns)
+    days = pd.Series([int(txn["step"]) // 24 for txn in txns], index=frame.index)
+    scored = pd.concat([scorer.score_frame(frame.loc[days == day], current_day=int(day)) for day in days.unique()])
+    scored = scored.loc[frame.index]
+    results = []
+    for i in range(len(txns)):
+        row, result = frame.iloc[[i]], scored.iloc[i]
+        results.append(Evaluation(features[i], row, result, _reasons(scorer, row, result)))
+    return results
+
+
+FALLBACK_REASON = ("this transaction looking unlike ordinary traffic (the fraud model's labels are out of date, "
+                   "so the anomaly detector is being relied on)")
+
+
+def stored_reasons(scored, reasons: list[str]) -> list[str]:
+    return [FALLBACK_REASON] if scored["fallback_applied"] else reasons
+
+
+def stored_features(features: dict) -> dict:
+    """Feature values as plain Python numbers, as they are stored and returned."""
+    return {k: (v.item() if hasattr(v, "item") else v) for k, v in features.items()}
+
+
 def _record(db: Session, scorer: Scorer, row: pd.DataFrame, scored, *, amount: float, features: dict,
             transaction: Transaction | None, actor: str, reasons: list[str], open_case: bool = True) -> Assessment:
     tier = scored["tier"]
-    if scored["fallback_applied"]:
-        reasons = ["this transaction looking unlike ordinary traffic (the fraud model's labels are out of date, "
-                   "so the anomaly detector is being relied on)"]
+    reasons = stored_reasons(scored, reasons)
     assessment = Assessment(
         id=f"a-{uuid.uuid4().hex[:20]}", transaction_id=transaction.id if transaction else None,
         model_name=scorer.name, model_version=scorer.version, amount=float(amount),
@@ -166,7 +210,7 @@ def _record(db: Session, scorer: Scorer, row: pd.DataFrame, scored, *, amount: f
         anomaly_score=float(scored["anomaly_score"]) if "anomaly_score" in scored else None,
         tier=tier, supervised_tier=scored["supervised_tier"], fallback_applied=bool(scored["fallback_applied"]),
         t_review=scorer.t_review, t_block=scorer.t_block, reasons=reasons,
-        features={k: (v.item() if hasattr(v, "item") else v) for k, v in features.items()},
+        features=stored_features(features),
     )
     assessment.model_stale = bool(scored["model_stale"])      # not stored: derivable from the model version
     db.add(assessment)
@@ -190,15 +234,7 @@ def score_raw(db: Session, txn: dict, *, source: str = "scored", true_label: int
     A REVIEW-tier result opens an analyst case unless ``open_case`` is False
     (the decisions API asks the customer for a one-time code first)."""
     scorer = get_scorer()
-    steps, amounts = SqlHistoryStore(db).get(txn["nameDest"])
-    features = compute_online_features(
-        history_steps=steps, history_amounts=amounts, step=txn["step"], type=txn["type"], amount=txn["amount"],
-        old_balance_origin=txn["oldbalanceOrg"], new_balance_origin=txn["newbalanceOrig"],
-        old_balance_destination=txn["oldbalanceDest"], new_balance_destination=txn["newbalanceDest"],
-    )
-    row = to_model_frame([features], scorer.base_columns)
-    scored = scorer.score_frame(row, current_day=int(txn["step"]) // 24).iloc[0]
-    reasons = _reasons(scorer, row, scored)         # before any database write
+    [result] = evaluate(scorer, [txn], [SqlHistoryStore(db).get(txn["nameDest"])])      # before any database write
     transaction = Transaction(
         step=txn["step"], type=txn["type"], amount=txn["amount"], name_orig=txn.get("nameOrig"),
         name_dest=txn["nameDest"], old_balance_orig=txn["oldbalanceOrg"], new_balance_orig=txn["newbalanceOrig"],
@@ -207,8 +243,8 @@ def score_raw(db: Session, txn: dict, *, source: str = "scored", true_label: int
     )
     db.add(transaction)
     db.flush()
-    return _record(db, scorer, row, scored, amount=txn["amount"], features=features, transaction=transaction,
-                   actor=actor, reasons=reasons, open_case=open_case)
+    return _record(db, scorer, result.row, result.scored, amount=txn["amount"], features=result.features,
+                   transaction=transaction, actor=actor, reasons=result.reasons, open_case=open_case)
 
 
 def score_features(db: Session, payload: dict, actor: str = "scoring-api") -> Assessment:

@@ -64,6 +64,15 @@ def _summary(decision: str, probability: float, tier: str, rule_hits: list[dict]
     return f"{what}: {model_part}."
 
 
+def payment_outcome(policy: dict, txn: dict, tier: str, probability: float, features: dict, model_reasons: list[str],
+                    t_review: float, t_block: float) -> dict:
+    """Combine the model's tier with the policy's rules. POST /v1/decisions and
+    the streaming scoring worker both decide through here."""
+    decision, hits = decide(policy, tier, transaction_facts(txn, features))
+    return {"decision": decision, "rule_hits": hits, "reasons": _reasons(hits, model_reasons),
+            "summary": _summary(decision, probability, tier, hits, t_review, t_block)}
+
+
 # ---------------------------------------------------------------------------
 # POST /v1/decisions
 # ---------------------------------------------------------------------------
@@ -128,8 +137,9 @@ def _decide(db: Session, client: ApiClient, record: PaymentDecision, body: dict,
     scorer = get_scorer()
     policy = active_version(db)
     assessment = score_raw(db, txn, actor=f"client:{client.name}", open_case=False)
-    decision, hits = decide(policy.policy, assessment.tier, transaction_facts(txn, assessment.features))
-    reasons = _reasons(hits, assessment.reasons)
+    outcome = payment_outcome(policy.policy, txn, assessment.tier, assessment.fraud_probability, assessment.features,
+                              assessment.reasons, scorer.t_review, scorer.t_block)
+    decision, hits = outcome["decision"], outcome["rule_hits"]
 
     record.assessment_id = assessment.id
     record.decision, record.model_tier = decision, assessment.tier
@@ -156,9 +166,9 @@ def _decide(db: Session, client: ApiClient, record: PaymentDecision, body: dict,
     record.response = {
         "decision_id": record.id,
         "decision": decision,
-        "summary": _summary(decision, assessment.fraud_probability, assessment.tier, hits, scorer.t_review, scorer.t_block),
+        "summary": outcome["summary"],
         "fraud_probability": assessment.fraud_probability,
-        "reasons": reasons,
+        "reasons": outcome["reasons"],
         "rule_hits": hits,
         "model": {"name": scorer.name, "version": scorer.version, "tier": assessment.tier,
                   "thresholds": {"step_up": scorer.t_review, "block": scorer.t_block}},
