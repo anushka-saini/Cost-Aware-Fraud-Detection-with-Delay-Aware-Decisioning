@@ -55,11 +55,14 @@ class Transaction(Base):
     new_balance_orig: Mapped[float | None] = mapped_column(Float)
     old_balance_dest: Mapped[float | None] = mapped_column(Float)
     new_balance_dest: Mapped[float | None] = mapped_column(Float)
-    source: Mapped[str] = mapped_column(String(16), default="scored")   # "scored", "history" or "stream"
+    source: Mapped[str] = mapped_column(String(16), default="scored")   # "scored", "history", "stream" or "traffic"
     true_label: Mapped[int | None] = mapped_column(Integer)             # known only for replayed demo data
+    # Set for transactions from the transactions topic, so a message handled twice is stored once.
+    event_id: Mapped[str | None] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
-    __table_args__ = (Index("ix_transactions_dest_step", "name_dest", "step"),)
+    __table_args__ = (Index("ix_transactions_dest_step", "name_dest", "step"),
+                      Index("ix_transactions_event_id", "event_id", unique=True))
 
 
 class Assessment(Base):
@@ -223,6 +226,32 @@ class PaymentDecision(Base):
 
     assessment: Mapped[Assessment | None] = relationship()
     __table_args__ = (Index("ix_payment_decisions_client_key", "client_id", "idempotency_key", unique=True),)
+
+
+class StreamDecision(Base):
+    """A decision the scoring worker made on streamed traffic, stored by the
+    sink worker. ``event_id`` is unique, so a message delivered twice is
+    written once."""
+    __tablename__ = "stream_decisions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(80), unique=True)
+    transaction_id: Mapped[int | None] = mapped_column(ForeignKey("transactions.id"), index=True)
+    assessment_id: Mapped[str | None] = mapped_column(ForeignKey("assessments.id"), index=True)
+    case_id: Mapped[int | None] = mapped_column(Integer)
+    decision: Mapped[str] = mapped_column(String(8), index=True)
+    outcome: Mapped[str] = mapped_column(String(10))          # approved, blocked, verified or held
+    model_tier: Mapped[str] = mapped_column(String(8))
+    model_version: Mapped[str] = mapped_column(String(16))
+    policy_version: Mapped[int | None] = mapped_column(Integer)
+    type: Mapped[str | None] = mapped_column(String(16))
+    amount: Mapped[float] = mapped_column(Float)
+    fraud_probability: Mapped[float] = mapped_column(Float)
+    rule_hits: Mapped[list] = mapped_column(JSON, default=list)
+    summary: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)        # when the traffic generator sent it
+    scored_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    stored_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now, index=True)
+    scoring_ms: Mapped[float | None] = mapped_column(Float)
 
 
 class StepUpChallenge(Base):
