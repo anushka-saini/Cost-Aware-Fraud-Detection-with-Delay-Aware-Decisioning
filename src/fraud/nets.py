@@ -23,9 +23,7 @@ from sklearn.metrics import average_precision_score
 
 from fraud.models import SignedLogScaler
 
-# ---------------------------------------------------------------------------
 # Architectures. Each one returns logits of shape (batch, k): k = 1 except TabM.
-# ---------------------------------------------------------------------------
 
 
 class MLP(nn.Module):

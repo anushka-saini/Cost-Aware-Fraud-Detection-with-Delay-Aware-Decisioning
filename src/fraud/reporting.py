@@ -119,10 +119,6 @@ def build_summary(deployed_family: str = "lightgbm") -> dict:
     return out
 
 
-# ---------------------------------------------------------------------------
-# Version 3 (the Model lab page)
-# ---------------------------------------------------------------------------
-
 FINAL_MODEL_SECTIONS = ["model_comparison", "calibration_and_thresholds", "final_test"]
 KIND = {"logreg": "linear", "random_forest": "trees", "lightgbm": "trees", "catboost": "trees", "xgboost": "trees",
         "lightgbm_v2_settings": "trees", "v2_deployed": "trees", "mlp": "neural", "resnet": "neural",

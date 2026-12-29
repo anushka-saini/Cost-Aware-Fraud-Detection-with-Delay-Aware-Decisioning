@@ -60,9 +60,7 @@ WINDOW_24H = 24
 WINDOW_7D = 168
 
 
-# ---------------------------------------------------------------------------
 # Row-wise formulas (shared by the batch and online paths)
-# ---------------------------------------------------------------------------
 
 def origin_balance_error(old_balance, amount, new_balance):
     return old_balance - amount - new_balance
@@ -88,10 +86,6 @@ def hour_sin_cos(step):
 def day_bucket(step, first_step: int = 1):
     return (step - first_step) // 24
 
-
-# ---------------------------------------------------------------------------
-# Batch path
-# ---------------------------------------------------------------------------
 
 def balance_features(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame({
@@ -212,10 +206,6 @@ def build_feature_frame(raw: pd.DataFrame, include_legacy_hourly: bool = True) -
         parts.append(legacy_hourly_features(raw))
     return pd.concat(parts, axis=1)
 
-
-# ---------------------------------------------------------------------------
-# Online path
-# ---------------------------------------------------------------------------
 
 def compute_online_features(
     *,

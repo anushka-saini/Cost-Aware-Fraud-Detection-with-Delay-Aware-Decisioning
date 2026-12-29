@@ -65,8 +65,6 @@ class Scorer:
         self.staleness = dict(bundle.get("staleness") or {})
         self._explainers = None
 
-    # --- features -----------------------------------------------------------
-
     @property
     def base_columns(self) -> list[str]:
         """Columns a caller must supply (everything except derived scores)."""
@@ -82,8 +80,6 @@ class Scorer:
         if ANOMALY_COLUMN in self.feature_columns and ANOMALY_COLUMN not in X.columns:
             X = X.assign(**{ANOMALY_COLUMN: self.anomaly_score(X)})
         return X[self.feature_columns]
-
-    # --- scores -------------------------------------------------------------
 
     def raw_score(self, X: pd.DataFrame) -> np.ndarray:
         frame = self.model_frame(X)
@@ -141,8 +137,6 @@ class Scorer:
         row = to_model_frame([features], self.base_columns)
         scored = self.score_frame(row, current_day=int(transaction["step"]) // 24).iloc[0]
         return {"features": features, **scored.to_dict()}
-
-    # --- explanations -------------------------------------------------------
 
     def _tree_explainers(self):
         if self._explainers is None:

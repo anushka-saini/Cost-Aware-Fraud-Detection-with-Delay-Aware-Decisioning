@@ -55,10 +55,6 @@ def _sanitise(value: str) -> str:
     return "".join(ch if ch.isalnum() else "_" for ch in str(value))
 
 
-# ---------------------------------------------------------------------------
-# History of one entity (sender or recipient)
-# ---------------------------------------------------------------------------
-
 def entity_history(ts: np.ndarray, amount: np.ndarray, ids: pd.Series, windows_hours, prefix: str) -> pd.DataFrame:
     """History features of each row's entity, from earlier rows only.
 
@@ -123,10 +119,6 @@ def pair_novelty(ts: np.ndarray, senders: pd.Series, recipients: pd.Series) -> p
     return frame
 
 
-# ---------------------------------------------------------------------------
-# Encoders fitted on the fit period
-# ---------------------------------------------------------------------------
-
 def _expand(patterns, columns) -> list[str]:
     out = []
     for p in patterns or []:
@@ -163,10 +155,6 @@ def fit_encoders(standard: pd.DataFrame, fit_mask: np.ndarray, spec: dict) -> di
         encoders["categorical"][column] = {str(v): i for i, v in enumerate(ranks.index)}
     return encoders
 
-
-# ---------------------------------------------------------------------------
-# Build
-# ---------------------------------------------------------------------------
 
 def build_features(standard: pd.DataFrame, encoders: dict, spec: dict) -> pd.DataFrame:
     """Feature columns for every row of a standard-schema frame (index kept)."""

@@ -76,10 +76,6 @@ def comparison_data(ctx, features):
     return frame, X_val, y_val, days
 
 
-# ---------------------------------------------------------------------------
-# Research mode
-# ---------------------------------------------------------------------------
-
 def run_research(ctx):
     from fraud.tuning import final_params, fit_model, run_search
 
@@ -143,10 +139,6 @@ def run_research(ctx):
     write_report(ctx, payload)
     return {"proposed": payload["proposed"], "reference": payload["reference_model"]}
 
-
-# ---------------------------------------------------------------------------
-# Frozen mode (PaySim model v3)
-# ---------------------------------------------------------------------------
 
 def max_difference(a, b) -> float:
     return float(np.max(np.abs(np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64))))

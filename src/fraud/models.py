@@ -85,10 +85,6 @@ def predict_fraud_proba(model, X) -> np.ndarray:
     return np.asarray(model.predict_proba(X))[:, 1]
 
 
-# ---------------------------------------------------------------------------
-# Neural network input scaling
-# ---------------------------------------------------------------------------
-
 def is_binary_feature(name: str) -> bool:
     """PaySim's named yes/no and one-hot columns, plus the generic builder's
     ``is_*`` and ``type_*`` columns (fraud.generic_features)."""
@@ -131,10 +127,6 @@ class SignedLogScaler:
             out = np.nan_to_num(out, nan=0.0)
         return out.astype(np.float32)
 
-
-# ---------------------------------------------------------------------------
-# MLP
-# ---------------------------------------------------------------------------
 
 def _mlp_net(n_inputs, hidden, dropout):
     import torch.nn as nn

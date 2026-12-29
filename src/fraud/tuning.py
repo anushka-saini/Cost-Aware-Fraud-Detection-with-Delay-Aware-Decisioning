@@ -79,10 +79,6 @@ def keep_some_legit(y, share, seed):
     return (y == 1) | (rng.random(len(y)) < share)
 
 
-# ---------------------------------------------------------------------------
-# Search spaces (from the config)
-# ---------------------------------------------------------------------------
-
 def suggest(trial: optuna.Trial, name: str, spec):
     """One parameter from its config entry.
 
@@ -144,10 +140,6 @@ def fit_model(family, params, seed, X, y, weights=None, X_val=None, y_val=None,
         X_val, y_val = X_val[check], np.asarray(y_val)[check]
     return model.fit(X, y, X_val, y_val, sample_weight=weights)
 
-
-# ---------------------------------------------------------------------------
-# The search itself
-# ---------------------------------------------------------------------------
 
 def run_search(family, frame, features, use_amount_weights, n_trials, storage, log=print, *,
                folds=None, space=None, seed=None, pruner_startup_trials=None, day_column="day_bucket",

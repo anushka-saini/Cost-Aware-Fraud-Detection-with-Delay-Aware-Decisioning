@@ -36,8 +36,6 @@ class DatasetConfig:
     raw: dict = field(repr=False)
     path: Path | None = None
 
-    # --- access ------------------------------------------------------------
-
     def __getitem__(self, key):
         return self.raw[key]
 
@@ -59,8 +57,6 @@ class DatasetConfig:
     def title(self) -> str:
         return self.raw.get("title", self.name)
 
-    # --- columns -----------------------------------------------------------
-
     @property
     def day_column(self) -> str:
         return self.raw["columns"]["day"]
@@ -72,8 +68,6 @@ class DatasetConfig:
     @property
     def amount_column(self) -> str:
         return self.raw["columns"]["amount"]
-
-    # --- periods -----------------------------------------------------------
 
     def days(self, period: str) -> list[int]:
         if period not in self.raw["periods"]:
@@ -109,8 +103,6 @@ class DatasetConfig:
 
     def legacy_name(self, period: str) -> str:
         return (self.raw.get("legacy_period_names") or {}).get(period, period)
-
-    # --- numbers -----------------------------------------------------------
 
     @property
     def cost_false_block(self) -> float:

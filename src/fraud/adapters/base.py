@@ -57,8 +57,6 @@ class Adapter:
         self.config = config
         self.data = config["data"]
 
-    # --- files -------------------------------------------------------------
-
     def raw_files(self) -> list[Path]:
         raw = self.data["raw"]
         files = raw if isinstance(raw, list) else [raw]
@@ -71,8 +69,6 @@ class Adapter:
                 f"{self.config.name}: raw data not found: {missing}.\n"
                 f"Download it with:\n    {self.download}\n"
                 "Nothing is invented in its place: the pipeline stops here.")
-
-    # --- loading -----------------------------------------------------------
 
     def load_raw(self) -> pd.DataFrame:
         raise NotImplementedError

@@ -88,8 +88,6 @@ class StageContext:
         self._log = log or (lambda m: print(m, flush=True))
         self.started = time.time()
 
-    # --- logging -----------------------------------------------------------
-
     def log(self, message: str):
         self._log(f"[{self.dataset} {self.stage_id}] {message}")
 
@@ -100,8 +98,6 @@ class StageContext:
     @property
     def module_name(self) -> str:
         return f"s{self.stage_id}_{self.stage_name}"
-
-    # --- numbers -----------------------------------------------------------
 
     def record(self, section: str, payload: dict) -> dict:
         """Write a section of results/<ds>/metrics.json."""
@@ -121,8 +117,6 @@ class StageContext:
         """The frozen models v1-v3 record (PaySim only)."""
         path = self.config.resolve(self.config["frozen"]["record"])
         return json.loads(path.read_text(encoding="utf-8"))
-
-    # --- files -------------------------------------------------------------
 
     def save_json(self, name: str, payload) -> Path:
         path = self.results_dir / name

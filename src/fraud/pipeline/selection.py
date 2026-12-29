@@ -58,8 +58,6 @@ class Comparison:
         self.check_method = config["decisions"]["check_calibration"]
         self.thresholds = decision_settings(config)
 
-    # --- one model -----------------------------------------------------------
-
     def summarise(self, raw_by_seed: dict):
         ensemble = np.mean(list(raw_by_seed.values()), axis=0)
         seed_pr_auc = [pr_auc(self.y, s) for s in raw_by_seed.values()]
@@ -100,8 +98,6 @@ class Comparison:
     def better(self, new, old):
         test = paired_bootstrap_difference(self.y, new, old)
         return test, bool(test["significant"] and test["difference"] > 0)
-
-    # --- everything ---------------------------------------------------------
 
     def leaderboard(self, raw: dict, labels: dict, log=print) -> dict:
         models = self.config["models"]

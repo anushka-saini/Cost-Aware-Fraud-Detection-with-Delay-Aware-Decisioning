@@ -32,8 +32,6 @@ class RuleSet:
         self.block_precision = 1 - cost_review / cost_false_block
         self.label, self.amount = label_column, amount_column
 
-    # --- one rule ----------------------------------------------------------
-
     def hits(self, d: pd.DataFrame, key: str, cut_off: float | None = None) -> np.ndarray:
         expression = self.definitions[key]["when"]
         if "{cut_off}" in expression:
@@ -65,14 +63,10 @@ class RuleSet:
         source = self.definitions.get(key) or self.engine
         return {"label": source["label"], "description": source["description"]}
 
-    # --- measuring ---------------------------------------------------------
-
     def report(self, d: pd.DataFrame, tiers: np.ndarray) -> dict:
         y = d[self.label].to_numpy()
         point = cost_report(y, STAND_IN_PROBABILITY[tiers], d[self.amount].to_numpy(), **STAND_IN_THRESHOLDS)
         return describe(point, n_rows=len(d), n_fraud=int(y.sum()))
-
-    # --- design ------------------------------------------------------------
 
     def design(self, design: pd.DataFrame) -> dict:
         """Tiers and cut-offs, chosen on the design days only."""

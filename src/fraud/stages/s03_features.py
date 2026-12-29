@@ -66,10 +66,6 @@ def describe_columns(X: pd.DataFrame, groups: dict, labels: dict, scan: list[dic
              "flagged": by[c]["flagged"]} for c in X.columns]
 
 
-# ---------------------------------------------------------------------------
-# PaySim (models v1-v3 formulas)
-# ---------------------------------------------------------------------------
-
 def run_paysim(ctx):
     from fraud.data import load_raw
     from fraud.features import (
@@ -170,10 +166,6 @@ def run_paysim(ctx):
     return {"features": len(model_features), "leaky_model_features": payload["prefix_rebuild"]["model_features_using_later_rows"],
             "reproduction": reproduction}
 
-
-# ---------------------------------------------------------------------------
-# Any other dataset
-# ---------------------------------------------------------------------------
 
 def run_generic(ctx):
     from fraud.generic_features import build_features, feature_groups, fit_encoders

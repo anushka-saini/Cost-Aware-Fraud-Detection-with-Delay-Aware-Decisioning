@@ -6,9 +6,9 @@
    choose the REVIEW / BLOCK thresholds by cost.
 3. held-out (days 14-16): evaluate once. Nothing is chosen here.
 
-Steps 1 and 2 live in ``select_family``; step 3 in ``evaluate_family``. They
-are separate functions so the selection code can be run and debugged without
-the held-out rows ever being loaded.
+The two choices live in ``select_family`` and the held-out evaluation in
+``evaluate_family``. They are separate functions so the selection code can
+be run and debugged without the held-out rows ever being loaded.
 """
 
 from collections.abc import Callable
@@ -74,9 +74,7 @@ def fit_model(family: Family, weight, seed, train, validation):
     return model.fit(train[0], train[1])
 
 
-# ---------------------------------------------------------------------------
-# Step 2 helpers: calibration and thresholds, both on eval_2
-# ---------------------------------------------------------------------------
+# Calibration and thresholds, both chosen on eval_2.
 
 def choose_calibration(scores, y, days, methods=("isotonic", "platt"), check_days=None) -> dict:
     """Isotonic unless it generalises worse than Platt.
@@ -153,10 +151,6 @@ def calibrate_and_threshold(scores_eval2, y_eval2, amounts_eval2, days_eval2, me
     }
 
 
-# ---------------------------------------------------------------------------
-# Steps 1 + 2
-# ---------------------------------------------------------------------------
-
 def select_family(family: Family, train, eval_1, eval_2, eval_2_days, log=print) -> dict:
     """Everything that is *chosen* for one model family. Never sees held-out.
 
@@ -202,10 +196,6 @@ def select_family(family: Family, train, eval_1, eval_2, eval_2_days, log=print)
             "weight": weight, "weight_sweep": sweep, "models": models,
             "per_seed": per_seed, "ensemble": ensemble}
 
-
-# ---------------------------------------------------------------------------
-# Step 3
-# ---------------------------------------------------------------------------
 
 def _evaluate_scores(raw, selected, y, amounts) -> dict:
     """Held-out metrics for one set of raw scores, using what was fixed on eval_2."""

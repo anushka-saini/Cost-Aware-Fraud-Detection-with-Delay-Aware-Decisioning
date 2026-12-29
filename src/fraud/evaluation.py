@@ -11,10 +11,6 @@ from fraud.config import get_settings
 TIERS = ("ALLOW", "REVIEW", "BLOCK")
 
 
-# ---------------------------------------------------------------------------
-# PR-AUC and bootstrap
-# ---------------------------------------------------------------------------
-
 def pr_auc(y_true, scores) -> float:
     return float(average_precision_score(np.asarray(y_true), np.asarray(scores)))
 
@@ -172,10 +168,6 @@ def precision_at_k(y_true, scores, k: float) -> dict:
     return {"k": k, "precision": float(y_true[top].mean()),
             "max_possible": float(min(1.0, y_true.sum() / n_top))}
 
-
-# ---------------------------------------------------------------------------
-# Tiers and cost
-# ---------------------------------------------------------------------------
 
 def assign_tier(prob: float, t_review: float, t_block: float) -> str:
     if prob >= t_block:
@@ -394,10 +386,6 @@ def threshold_robustness(y_true, probs, amounts, t_review, t_block, deltas=(0.02
             })
     return rows
 
-
-# ---------------------------------------------------------------------------
-# Other diagnostics
-# ---------------------------------------------------------------------------
 
 def recall_by_amount_quartile(y_true, probs, amounts, t_review, t_block, bins) -> list[dict]:
     y = np.asarray(y_true).astype(bool)

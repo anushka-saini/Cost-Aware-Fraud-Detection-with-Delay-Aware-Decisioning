@@ -47,10 +47,6 @@ def _latest_offsets(messages: list[Message]) -> dict[tuple[str, int], int]:
     return latest
 
 
-# ---------------------------------------------------------------------------
-# Kafka / Redpanda
-# ---------------------------------------------------------------------------
-
 class KafkaProducer:
     def __init__(self, bootstrap_servers: str, client_id: str):
         from confluent_kafka import Producer as _Producer
@@ -141,10 +137,6 @@ def ensure_topics(bootstrap_servers: str, topics: list[str], partitions: int) ->
                 raise BrokerError(str(error)) from error
     return created
 
-
-# ---------------------------------------------------------------------------
-# In memory, for tests
-# ---------------------------------------------------------------------------
 
 class MemoryBroker:
     """Each topic is one partition held in a list; committed offsets are kept per consumer group."""
