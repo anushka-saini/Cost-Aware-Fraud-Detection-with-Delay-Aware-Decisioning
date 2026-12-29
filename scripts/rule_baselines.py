@@ -63,10 +63,6 @@ RULES = {
 }
 
 
-# ---------------------------------------------------------------------------
-# The rules
-# ---------------------------------------------------------------------------
-
 def risky_type(d: pd.DataFrame) -> pd.Series:
     """Fraud in PaySim only happens in these two types."""
     return (d["type_TRANSFER"] == 1) | (d["type_CASH_OUT"] == 1)
@@ -102,10 +98,6 @@ def apply(d: pd.DataFrame, design: dict, rule: str) -> np.ndarray:
         tiers = np.where(hit, np.maximum(tiers, TIERS[design["tiers"][part]]), tiers)
     return tiers
 
-
-# ---------------------------------------------------------------------------
-# Measuring
-# ---------------------------------------------------------------------------
 
 def report(d: pd.DataFrame, tiers: np.ndarray) -> dict:
     y = d["isFraud"].to_numpy()

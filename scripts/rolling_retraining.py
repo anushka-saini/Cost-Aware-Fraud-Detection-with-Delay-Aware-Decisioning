@@ -80,7 +80,6 @@ def main():
     frame = load_dense(LEAK_FREE_FEATURES)
     days = lambda a, b: list(range(a, b + 1))  # noqa: E731
 
-    # --- supervised models, one per last-labelled day -------------------------------------------
     supervised = {}
     for end in range(FIRST_DAY + 1, max(SCORING_DAYS)):          # train on days 5..end
         start = time.time()
@@ -88,7 +87,6 @@ def main():
         supervised[end] = fit_ensemble(X, y, weight)
         log(f"supervised trained on days {FIRST_DAY}-{end}: {len(X):,} rows, {int(y.sum())} fraud [{time.time() - start:.0f}s]")
 
-    # --- daily scores -----------------------------------------------------------------------------
     daily = {d: {} for d in DELAYS}              # delay -> day -> (y, {"supervised": s, "hybrid": s})
     anomaly_only = {}
     for t in SCORING_DAYS:
@@ -118,7 +116,6 @@ def main():
                 f"hybrid {pr_auc(y_arr, scores['hybrid']):.4f}")
         log(f"  day {t} done in {time.time() - start:.0f}s")
 
-    # --- summary by delay ---------------------------------------------------------------------------
     by_delay = []
     for delay in DELAYS:
         boot = stratified_bootstrap(daily[delay])
@@ -152,7 +149,6 @@ def main():
                                  "ci_low": float(low), "ci_high": float(high), "significant": bool(low > 0 or high < 0)})
             log(f"{variant}: delay {delay}d vs 0d: {point:+.4f} [{low:+.4f}, {high:+.4f}]")
 
-    # --- champion / challenger (supervised system) ------------------------------------------------
     policies = {}
     for delay in DELAYS:
         champion, decisions, served = None, [], {}

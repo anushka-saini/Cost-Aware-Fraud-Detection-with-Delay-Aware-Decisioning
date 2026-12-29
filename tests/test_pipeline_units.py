@@ -10,8 +10,6 @@ import pytest
 
 from fraud.pipeline.config import ConfigError, load_config, normalise, validate
 
-# --- configs ---------------------------------------------------------------
-
 
 def test_every_config_loads():
     from fraud.pipeline.config import available
@@ -68,9 +66,6 @@ def test_validation_rejects_bad_protocols():
     assert minimal()["periods"]["train"] == [0, 1, 2, 3]
 
 
-# --- the reproduction comparator -------------------------------------------
-
-
 def test_compare_tolerance_aliases_and_strings():
     from fraud.pipeline.reproduce import compare
     recorded = {"v3": {"pr_auc": 0.5, "n": 3, "tier": "BLOCK"}, "note": "words only", "_source": "x"}
@@ -91,9 +86,6 @@ def test_compare_counts_numbers_hidden_in_prose():
     assert compare({"note": {"text": "x", "n": 12}}, {"note": {"text": "x", "n": 13}})["passed"] is False
     assert compare({"note": "plain"}, {"note": "different"})["passed"] is True
     assert compare({"verdict": "BLOCK"}, {"verdict": "REVIEW"})["passed"] is True     # prose, by design
-
-
-# --- rules -----------------------------------------------------------------
 
 
 def test_rules_tiers_and_cut_off_search():
@@ -119,9 +111,6 @@ def test_rules_tiers_and_cut_off_search():
     tiers = rules.apply(frame, plan, "both")
     assert set(np.unique(tiers)) <= {0, 1, 2}
     assert (tiers[frame["flag"].to_numpy() == 1] == 2).all()
-
-
-# --- adapters --------------------------------------------------------------
 
 
 class FakeConfig(dict):
@@ -189,9 +178,6 @@ def test_csv_adapter_datetime_days_start_at_midnight():
                                                            "timestamp_format": "datetime"}})
     out = CSVMappingAdapter(config).to_standard(raw)
     assert out["day"].tolist() == [0, 1] and out["extra"].tolist() == [7, 8]
-
-
-# --- past-only features ----------------------------------------------------
 
 
 def history_frame(seed=0, n=3000):

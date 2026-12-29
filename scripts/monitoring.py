@@ -97,7 +97,6 @@ def main():
         flagged = ", ".join(f"{a['name']} ({a['level']}, {a['value']:.3f})" for a in report["alerts"]) or "none"
         log(f"{period}: status {report['status']}; review rate {review_rate:.4f}, block rate {block_rate:.5f}; flagged: {flagged}")
 
-    # --- drift stress test on the features the model relies on most -----------------------------
     X_held, y_held = get_split(frame, "held_out", columns)
     y, amounts = y_held.to_numpy(), X_held["amount"].to_numpy()
 

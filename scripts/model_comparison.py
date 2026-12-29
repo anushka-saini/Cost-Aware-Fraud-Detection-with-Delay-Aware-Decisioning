@@ -2,10 +2,10 @@
 
 Uses days 5-13 only. The held-out days (14-16) are dropped before anything else.
 
-    python scripts/model_comparison.py ladder                    # A: one change at a time to model v2 LightGBM
+    python scripts/model_comparison.py ladder                    # one change at a time to model v2 LightGBM
     python scripts/model_comparison.py cost-check                # does log(amount) weighting lower the cost?
     python scripts/model_comparison.py recipient-check           # which recipient features were tested, and why
-    python scripts/model_comparison.py tune lightgbm xgboost ... # B: Optuna search + 5-seed refit per model
+    python scripts/model_comparison.py tune lightgbm xgboost ... # Optuna search + 5-seed refit per model
     python scripts/model_comparison.py record                    # write the tuning results to metrics.json
     python scripts/model_comparison.py compare                   # leaderboard, stacking, paired tests
 
@@ -142,9 +142,7 @@ def day13_check(raw, y, amounts, days):
     return summary, row_costs(y[check], probs[check], amounts[check], t_review, t_block)
 
 
-# ---------------------------------------------------------------------------
-# A. The ladder: one change at a time to model v2 LightGBM
-# ---------------------------------------------------------------------------
+# The ladder: one change at a time to model v2 LightGBM.
 
 def fit_lightgbm_leak_free_params(frame, config):
     """5 seeds of LightGBM with model v2's settings, on the config's days, features and weights."""
@@ -281,10 +279,6 @@ def stage_recipient_check(args):
     record("recipient_feature_check", payload, f"{SOURCE} recipient-check")
 
 
-# ---------------------------------------------------------------------------
-# B. Tune and refit each model family
-# ---------------------------------------------------------------------------
-
 def load_ladder():
     return json.loads((OUT_DIR / "ladder.json").read_text(encoding="utf-8"))["chosen"]
 
@@ -370,10 +364,6 @@ def stage_record(args):
     record("model_tuning", payload, f"{SOURCE} record")
     return payload
 
-
-# ---------------------------------------------------------------------------
-# Compare everything on days 11-13
-# ---------------------------------------------------------------------------
 
 def logit(p):
     p = np.clip(p, 1e-9, 1 - 1e-9)
@@ -466,7 +456,7 @@ def stage_compare(args):
         joblib.dump({"members": members, "stacker": stacker, "fitted_on_days": [11, 12]},
                     RUN_DIR / "stacker.joblib")
 
-    # Step 4 of the ladder (a single planned test, like steps 1-3): does tuning beat model v2's settings?
+    # The last rung of the ladder (a single planned test, like the others): does tuning beat model v2's settings?
     main = "lightgbm_v2_settings"
     tuning_test = None
     if "lightgbm" in ensembles:
