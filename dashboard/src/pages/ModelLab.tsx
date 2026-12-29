@@ -24,9 +24,6 @@ const SERIES: Record<string, { color: string; dash?: string }> = {
 const CHART_MODELS = Object.keys(SERIES)
 const shortLabel = (key: string, label: string) => (key === 'lightgbm' ? 'Model v3 (LightGBM)' : key === 'v2_deployed' ? 'Model v2 deployed' : label)
 
-// ---------------------------------------------------------------------------
-// Small pieces
-// ---------------------------------------------------------------------------
 
 const VERDICT: Record<Verdict, { icon: typeof ArrowUp; text: string; className: string }> = {
   'significantly better': { icon: ArrowUp, text: 'Better', className: 'border-allow/30 bg-allow-soft text-allow-ink' },
@@ -55,9 +52,6 @@ function Difference({ test, format }: { test: Test; format: (v: number) => strin
   )
 }
 
-// ---------------------------------------------------------------------------
-// Models v1, v2 and v3
-// ---------------------------------------------------------------------------
 
 function History({ data }: { data: FinalModelSummary }) {
   return (
@@ -87,9 +81,6 @@ function History({ data }: { data: FinalModelSummary }) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// The one-time held-out test
-// ---------------------------------------------------------------------------
 
 function HeldOut({ data }: { data: FinalModelSummary }) {
   const h = data.held_out
@@ -135,9 +126,6 @@ function HeldOut({ data }: { data: FinalModelSummary }) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Leaderboard (days 11-13)
-// ---------------------------------------------------------------------------
 
 function IntervalBar({ value, low, high, axis }: { value: number; low: number; high: number; axis: [number, number] }) {
   const x = (v: number) => ((v - axis[0]) / (axis[1] - axis[0])) * 100
@@ -206,9 +194,7 @@ function Leaderboard({ data }: { data: FinalModelSummary }) {
   )
 }
 
-// ---------------------------------------------------------------------------
 // Rule baselines: what hand-written rules would do on the same days
-// ---------------------------------------------------------------------------
 
 const RULE_DAYS = [
   { id: 'days_14_16', label: 'Days 14–16 (held-out)' },
@@ -271,9 +257,6 @@ function RuleBaselinesCard({ rules }: { rules: RuleBaselines }) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Curves
-// ---------------------------------------------------------------------------
 
 const fprTick = (v: number) => (v >= 1 ? '100%' : v >= 0.01 ? `${v * 100}%` : `${(v * 100).toFixed(v >= 0.001 ? 1 : 3)}%`)
 
@@ -401,9 +384,6 @@ function Calibration({ data }: { data: FinalModelSummary }) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Calibration and threshold choices
-// ---------------------------------------------------------------------------
 
 function Choices({ data }: { data: FinalModelSummary }) {
   const p = data.decisions
@@ -431,9 +411,6 @@ function Choices({ data }: { data: FinalModelSummary }) {
   )
 }
 
-// ---------------------------------------------------------------------------
-// Retraining gate: the latest run of scripts/retrain.py
-// ---------------------------------------------------------------------------
 
 const span = (days: number[]) => `days ${days[0]}–${days[days.length - 1]}`
 

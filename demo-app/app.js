@@ -22,7 +22,6 @@ const state = {
   sent: 0,
 }
 
-// --- API ------------------------------------------------------------------------------
 
 async function call(path, body, idempotencyKey) {
   const headers = { 'Content-Type': 'application/json', 'X-API-Key': config.apiKey }
@@ -63,7 +62,6 @@ async function checkApi() {
   }
 }
 
-// --- screens --------------------------------------------------------------------------
 
 function show(screen) {
   for (const id of ['screen-send', 'screen-checking', 'screen-otp', 'screen-result']) $(id).classList.toggle('hidden', id !== screen)
@@ -108,7 +106,6 @@ function settle(decision, amount) {
   }
 }
 
-// --- sending --------------------------------------------------------------------------
 
 function transactionFromForm() {
   const recipient = $('recipient').value
@@ -194,7 +191,6 @@ async function verify(body) {
   }
 }
 
-// --- setup ----------------------------------------------------------------------------
 
 function renderSender() {
   const account = state.accounts[state.sender]

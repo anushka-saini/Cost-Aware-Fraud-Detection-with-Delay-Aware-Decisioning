@@ -28,9 +28,6 @@ const NAME: Record<string, string> = {
 const FRAUD_COLOR = 'var(--series-2)'
 const LEGIT_COLOR = 'var(--series-1)'
 
-// ---------------------------------------------------------------------------
-// Overall importance
-// ---------------------------------------------------------------------------
 
 function ImportanceBars({ rows }: { rows: FeatureImportance[] }) {
   const max = Math.max(...rows.flatMap((r) => [r.fraud_mean_abs, r.legit_mean_abs]))
@@ -76,9 +73,6 @@ function Overall({ data }: { data: NonNullable<ExplainabilityData['global']> }) 
   )
 }
 
-// ---------------------------------------------------------------------------
-// Guided scenarios
-// ---------------------------------------------------------------------------
 
 function tierFor(probability: number, review: number, block: number): Tier {
   return probability >= block ? 'BLOCK' : probability >= review ? 'REVIEW' : 'ALLOW'
