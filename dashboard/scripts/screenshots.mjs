@@ -1,4 +1,5 @@
-// Take a screenshot of every dashboard page into docs/screenshots/.
+// Take a screenshot of every dashboard page into docs/screenshots/, and a
+// window-sized copy of the pages the README shows into docs/media/.
 //
 // Needs the API on port 8000 and the dashboard on port 5173, and an installed
 // Chromium-based browser (Edge by default; set BROWSER_PATH to use another).
@@ -22,6 +23,7 @@ import puppeteer from 'puppeteer-core'
 const BASE = process.env.DASHBOARD_URL || 'http://localhost:5173'
 const BROWSER = process.env.BROWSER_PATH || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '../../docs/screenshots')
+const MEDIA = resolve(dirname(fileURLToPath(import.meta.url)), '../../docs/media')
 const STREAM_ROWS = Number(process.env.STREAM_ROWS || 700)
 const DEMO_APP = process.env.DEMO_APP_URL || 'http://127.0.0.1:5174'
 const API_KEY = process.env.FRAUD_DEMO_API_KEY || 'fdk_demo_payments-app-local-key'
@@ -29,6 +31,7 @@ const PRESETS = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.met
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 mkdirSync(OUT, { recursive: true })
+mkdirSync(MEDIA, { recursive: true })
 const browser = await puppeteer.launch({ executablePath: BROWSER, headless: true, defaultViewport: { width: 1440, height: 900 } })
 const page = await browser.newPage()
 await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }])   // light by default; dark is toggled below
@@ -40,6 +43,13 @@ const shot = async (name, fullPage = true) => {
   await wait(700)
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage })
   console.log('saved', `${name}.png`)
+}
+// The top of the page at window size, so the README's images are all the same shape.
+const readmeShot = async (name) => {
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await wait(300)
+  await page.screenshot({ path: `${MEDIA}/${name}.png` })
+  console.log('saved', `media/${name}.png`)
 }
 const go = async (path, selector) => {
   await page.goto(BASE + path, { waitUntil: 'networkidle0' })
@@ -75,13 +85,14 @@ await page.waitForFunction((n) => {
 }, { timeout: 600000, polling: 1000 }, STREAM_ROWS)
 await clickText('Pause')
 await shot('03-live-feed', false)
+await readmeShot('live-feed')
 await clickText('Stop')
 
 // A few decisions so the queue, audit log and similar cases have content.
-const open = (await api('/cases?status=open&sort=risk&limit=50', token)).cases
+const open = (await api('/ops/cases?status=open&sort=risk&limit=50', token)).cases
 for (const [i, c] of open.slice(0, 6).entries()) {
   const action = i % 3 === 2 ? 'approve' : i === 4 ? 'escalate' : 'decline'
-  await api(`/cases/${c.id}/decision`, token, { action, note: action === 'decline' ? 'Recipient emptied the account immediately; customer confirmed they did not make it.' : action === 'approve' ? 'Known supplier payout, matches earlier pattern.' : 'Large amount and unclear recipient: needs a second opinion.' })
+  await api(`/ops/cases/${c.id}/decision`, token, { action, note: action === 'decline' ? 'Recipient emptied the account immediately; customer confirmed they did not make it.' : action === 'approve' ? 'Known supplier payout, matches earlier pattern.' : 'Large amount and unclear recipient: needs a second opinion.' })
 }
 
 // Payments through the decisions API, so the business figures have data: each
@@ -100,25 +111,28 @@ for (const [i, preset] of PRESETS.entries()) {
 }
 
 // A policy change waiting for a second admin, and one scored batch file.
-const policy = (await api('/v1/policy', token)).active.policy
+const policy = (await api('/ops/policy', token)).active.policy
 for (const rule of policy.rules) if (rule.id === 'whole_balance_drained') rule.enabled = true
-await api('/v1/policy/proposals', token, { policy, summary: 'Step up transfers and cash-outs that empty the account' })
+await api('/ops/policy/proposals', token, { policy, summary: 'Step up transfers and cash-outs that empty the account' })
 const columns = ['step', 'type', 'amount', 'nameOrig', 'nameDest', 'oldbalanceOrg', 'newbalanceOrig', 'oldbalanceDest', 'newbalanceDest']
 const csv = [[...columns, 'isFraud'].join(','), ...PRESETS.map((p) => [...columns.map((c) => p.transaction[c]), p.actual_fraud].join(','))].join('\n')
 await page.evaluate(async (body, t) => {
-  await fetch('/api/v1/batch?filename=demo_payments.csv', { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'text/csv' }, body })
+  await fetch('/api/ops/batch?filename=demo_payments.csv', { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'text/csv' }, body })
 }, csv, token)
 
 // 3. Pages
 await go('/', 'h1')
 await shot('02-overview')
+await readmeShot('overview')
 await go('/queue', 'tbody tr')
 await shot('04-review-queue', false)
-const remaining = (await api('/cases?status=open&sort=risk&limit=5', token)).cases
+const remaining = (await api('/ops/cases?status=open&sort=risk&limit=5', token)).cases
 await go(`/cases/${remaining[0].id}`, '[aria-label="Feature contributions"]')
 await shot('05-case-detail')
+await readmeShot('case-detail')
 await go('/simulator', '[aria-label="Review threshold"]')
 await shot('06-threshold-simulator')
+await readmeShot('threshold-simulator')
 await clickText('Held-out')
 await page.waitForSelector('[aria-label="Review threshold"]')
 await shot('06b-threshold-simulator-held-out')
@@ -126,6 +140,7 @@ await go('/monitoring', 'table')
 await shot('07-monitoring')
 await go('/models', 'table')
 await shot('08-model-lab')
+await readmeShot('model-lab')
 await go('/audit', 'tbody tr')
 await shot('09-audit-log', false)
 await go('/explain?scenario=wrongful_block', '[aria-label="Feature contributions"]')

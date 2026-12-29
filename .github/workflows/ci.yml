@@ -24,7 +24,7 @@ jobs:
           pip install -e ".[dev,research]"
 
       - name: Lint
-        run: ruff check src scripts tests api/main.py migrations/env.py
+        run: ruff check .
 
       - name: Migrations apply to an empty database
         env:
@@ -50,7 +50,7 @@ jobs:
 
       - name: The API reports PostgreSQL and a loaded model
         run: |
-          curl -fsS http://localhost:8000/status | python3 -c "
+          curl -fsS http://localhost:8000/ops/status | python3 -c "
           import json, sys
           status = json.load(sys.stdin)
           assert status['status'] == 'ok', status
@@ -60,7 +60,7 @@ jobs:
 
       - name: A transaction can be scored end to end
         run: |
-          curl -fsS -X POST http://localhost:8000/score/raw -H "Content-Type: application/json" -d '{
+          curl -fsS -X POST http://localhost:8000/ops/score -H "Content-Type: application/json" -d '{
             "step": 300, "type": "TRANSFER", "amount": 181.0, "nameOrig": "C_ci_sender",
             "oldbalanceOrg": 181.0, "newbalanceOrig": 0.0, "nameDest": "C_ci_recipient",
             "oldbalanceDest": 0.0, "newbalanceDest": 0.0}'

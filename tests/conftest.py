@@ -45,7 +45,7 @@ def client():
 
 
 def _login(client, username, password):
-    response = client.post("/auth/login", json={"username": username, "password": password})
+    response = client.post("/ops/auth/login", json={"username": username, "password": password})
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 

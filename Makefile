@@ -54,7 +54,7 @@ test:
 	$(PYTHON) -m pytest -q
 
 lint:
-	$(PYTHON) -m ruff check src tests scripts api
+	$(PYTHON) -m ruff check .
 
 clean-stamps:
 	rm -rf $(STAMPS)

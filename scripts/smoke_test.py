@@ -50,7 +50,7 @@ def main():
                 raise SystemExit("service did not start")
             print("health:", client.get("/health").json())
 
-            login = client.post("/auth/login", json={"username": "analyst", "password": "analyst123"}).json()
+            login = client.post("/ops/auth/login", json={"username": "analyst", "password": "analyst123"}).json()
             headers = {"Authorization": f"Bearer {login['access_token']}"}
 
             events = asyncio.run(read_stream(login["access_token"]))
@@ -61,27 +61,27 @@ def main():
                   f"{len(fraud)} real frauds of which {sum(e['tier'] != 'ALLOW' for e in fraud)} flagged")
             assert len(scored) == N_STREAM and events[-1]["event"] == "end"
 
-            cases = client.get("/cases", params={"sort": "risk"}, headers=headers).json()
+            cases = client.get("/ops/cases", params={"sort": "risk"}, headers=headers).json()
             print(f"review queue: {cases['total']} open cases")
             assert cases["total"] == tiers["REVIEW"]
             if cases["cases"]:
                 top = cases["cases"][0]
-                detail = client.get(f"/cases/{top['id']}", headers=headers).json()
+                detail = client.get(f"/ops/cases/{top['id']}", headers=headers).json()
                 print(f"  case {top['id']}: amount {top['amount']:,.2f}, probability {top['fraud_probability']:.4f}, "
                       f"reasons {detail['reasons']}, {len(detail['recipient_history'])} earlier transactions to the recipient")
-                done = client.post(f"/cases/{top['id']}/decision", headers=headers,
+                done = client.post(f"/ops/cases/{top['id']}/decision", headers=headers,
                                    json={"action": "decline", "note": "smoke test: confirmed fraud"}).json()
                 print("  decision:", done)
 
-            overview = client.get("/overview", headers=headers).json()["kpis"]
+            overview = client.get("/ops/overview", headers=headers).json()["kpis"]
             print("overview:", {k: overview[k] for k in ("scored_total", "review_queue", "block_rate", "drift_status")})
-            drift = client.get("/monitoring/drift", headers=headers).json()
+            drift = client.get("/ops/monitoring/drift", headers=headers).json()
             print("drift:", drift["status"], [r["period"] for r in drift["reports"]])
-            simulator = client.get("/simulator/scores", params={"split": "held_out"}, headers=headers).json()
+            simulator = client.get("/ops/simulator/scores", params={"split": "held_out"}, headers=headers).json()
             print("simulator:", simulator["n_fraud"], "frauds,", len(simulator["legit_histogram"]), "legit bins")
-            print("models:", [(m["version"], m["is_active"]) for m in client.get("/models", headers=headers).json()["versions"]])
-            print("audit entries:", client.get("/audit", headers=headers).json()["total"])
-            print("labels:", len(client.get("/labels", headers=headers).json()["rows"]))
+            print("models:", [(m["version"], m["is_active"]) for m in client.get("/ops/models", headers=headers).json()["versions"]])
+            print("audit entries:", client.get("/ops/audit", headers=headers).json()["total"])
+            print("labels:", len(client.get("/ops/labels", headers=headers).json()["rows"]))
         print("\nSMOKE TEST PASSED")
     finally:
         server.terminate()

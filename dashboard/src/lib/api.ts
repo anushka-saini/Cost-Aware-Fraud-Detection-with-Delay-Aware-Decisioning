@@ -298,7 +298,7 @@ export interface FinalModelSummary {
   sources: Record<string, string>
 }
 
-// Explainability page (GET /explainability) and POST /explain.
+// Explainability page (GET /ops/results/explainability) and POST /ops/explain.
 export interface FeatureImportance { feature: string; fraud_mean_abs: number; fraud_mean: number; legit_mean_abs: number; legit_mean: number }
 export interface Scenario {
   id: string; title: string; rule: string; group_size: number; actual_fraud: number; expected_tier: Tier
@@ -379,7 +379,7 @@ export interface ApiClient {
 export interface ReportList { datasets: { dataset: string; reports: { name: string; title: string }[] }[] }
 export interface Report { dataset: string; name: string; title: string; markdown: string; updated_at: number }
 
-export const reportFigureUrl = (dataset: string, file: string) => `${BASE}/reports/${dataset}/${file}`
+export const reportFigureUrl = (dataset: string, file: string) => `${BASE}/ops/reports/${dataset}/${file}`
 
 async function download(path: string) {
   const response = await fetch(BASE + path, { headers: { Authorization: `Bearer ${getToken()}` } })
@@ -388,53 +388,53 @@ async function download(path: string) {
 }
 
 export const api = {
-  login: (username: string, password: string) => post<Session>('/auth/login', { username, password }),
-  me: () => request<{ username: string; role: Role }>('/auth/me'),
-  status: () => request<ServiceStatus>('/status'),
-  overview: () => request<Overview>('/overview'),
+  login: (username: string, password: string) => post<Session>('/ops/auth/login', { username, password }),
+  me: () => request<{ username: string; role: Role }>('/ops/auth/me'),
+  status: () => request<ServiceStatus>('/ops/status'),
+  overview: () => request<Overview>('/ops/overview'),
   cases: (params: { status?: string; sort?: string; q?: string; type?: string; min_amount?: number; limit?: number; offset?: number }) =>
-    request<CaseList>(`/cases${query(params)}`),
-  caseDetail: (id: number) => request<CaseDetail>(`/cases/${id}`),
-  decide: (id: number, action: string, note: string) => post<{ status: string }>(`/cases/${id}/decision`, { action, note }),
+    request<CaseList>(`/ops/cases${query(params)}`),
+  caseDetail: (id: number) => request<CaseDetail>(`/ops/cases/${id}`),
+  decide: (id: number, action: string, note: string) => post<{ status: string }>(`/ops/cases/${id}/decision`, { action, note }),
   decideMany: (case_ids: number[], action: string, note: string) =>
-    post<{ decided: number[]; failed: { case_id: number; error: string }[] }>('/cases/bulk-decision', { case_ids, action, note }),
-  addNote: (id: number, note: string) => post<{ status: string }>(`/cases/${id}/notes`, { note }),
-  drift: () => request<Drift>('/monitoring/drift'),
-  simulator: (split: string) => request<SimulatorData>(`/simulator/scores${query({ split })}`),
-  propose: (body: Record<string, unknown>) => post<{ status: string; applied: boolean }>('/thresholds/proposals', body),
-  models: () => request<{ active: string; versions: ModelVersion[] }>('/models'),
-  rollback: (version: string | null, reason: string) => post<{ active: string; from: string }>('/models/rollback', { version, reason }),
-  summary: () => request<ResultsSummary>('/results/summary'),
-  finalModel: () => request<FinalModelSummary>('/results/model_comparison'),
-  explainability: () => request<ExplainabilityData>('/explainability'),
-  explain: (body: Record<string, unknown>) => post<ExplainResult>('/explain', body),
+    post<{ decided: number[]; failed: { case_id: number; error: string }[] }>('/ops/cases/bulk-decision', { case_ids, action, note }),
+  addNote: (id: number, note: string) => post<{ status: string }>(`/ops/cases/${id}/notes`, { note }),
+  drift: () => request<Drift>('/ops/monitoring/drift'),
+  simulator: (split: string) => request<SimulatorData>(`/ops/simulator/scores${query({ split })}`),
+  propose: (body: Record<string, unknown>) => post<{ status: string; applied: boolean }>('/ops/thresholds/proposals', body),
+  models: () => request<{ active: string; versions: ModelVersion[] }>('/ops/models'),
+  rollback: (version: string | null, reason: string) => post<{ active: string; from: string }>('/ops/models/rollback', { version, reason }),
+  summary: () => request<ResultsSummary>('/ops/results/summary'),
+  finalModel: () => request<FinalModelSummary>('/ops/results/model_comparison'),
+  explainability: () => request<ExplainabilityData>('/ops/results/explainability'),
+  explain: (body: Record<string, unknown>) => post<ExplainResult>('/ops/explain', body),
   audit: (params: { actor?: string; action?: string; entity_type?: string; q?: string; limit?: number; offset?: number }) =>
-    request<{ total: number; limit: number; offset: number; actions: string[]; rows: AuditRow[] }>(`/audit${query(params)}`),
-  kpis: () => request<BusinessKpis>('/v1/kpis'),
+    request<{ total: number; limit: number; offset: number; actions: string[]; rows: AuditRow[] }>(`/ops/audit${query(params)}`),
+  kpis: () => request<BusinessKpis>('/ops/kpis'),
   streamedDecisions: (after?: number, limit = 100) => request<{ decisions: StreamedDecision[]; last_id: number | null }>(
-    `/stream/decisions${query({ after, limit })}`),
-  streamSummary: (window = 60) => request<StreamSummary>(`/stream/summary${query({ window })}`),
-  policy: () => request<PolicyState>('/v1/policy'),
-  policyVersions: () => request<{ versions: PolicyVersion[] }>('/v1/policy/versions'),
-  previewPolicy: (policy: Policy) => post<PolicyPreview>('/v1/policy/preview', { policy }),
-  proposePolicy: (policy: Policy, summary: string) => post<PolicyVersion>('/v1/policy/proposals', { policy, summary }),
-  approvePolicy: (version: number, note: string) => post<PolicyVersion>(`/v1/policy/proposals/${version}/approve`, { note }),
-  rejectPolicy: (version: number, note: string) => post<PolicyVersion>(`/v1/policy/proposals/${version}/reject`, { note }),
-  rollbackPolicy: (version: number, reason: string) => post<PolicyVersion>('/v1/policy/rollback', { version, reason }),
-  policyYaml: () => download('/v1/policy/active.yaml'),
-  batches: () => request<{ batches: BatchJob[] }>('/v1/batch'),
+    `/ops/stream/decisions${query({ after, limit })}`),
+  streamSummary: (window = 60) => request<StreamSummary>(`/ops/stream/summary${query({ window })}`),
+  policy: () => request<PolicyState>('/ops/policy'),
+  policyVersions: () => request<{ versions: PolicyVersion[] }>('/ops/policy/versions'),
+  previewPolicy: (policy: Policy) => post<PolicyPreview>('/ops/policy/preview', { policy }),
+  proposePolicy: (policy: Policy, summary: string) => post<PolicyVersion>('/ops/policy/proposals', { policy, summary }),
+  approvePolicy: (version: number, note: string) => post<PolicyVersion>(`/ops/policy/proposals/${version}/approve`, { note }),
+  rejectPolicy: (version: number, note: string) => post<PolicyVersion>(`/ops/policy/proposals/${version}/reject`, { note }),
+  rollbackPolicy: (version: number, reason: string) => post<PolicyVersion>('/ops/policy/rollback', { version, reason }),
+  policyYaml: () => download('/ops/policy/active.yaml'),
+  batches: () => request<{ batches: BatchJob[] }>('/ops/batch'),
   submitBatch: (csv: string, filename: string) =>
-    request<BatchJob>(`/v1/batch${query({ filename })}`, { method: 'POST', body: csv, headers: { 'Content-Type': 'text/csv' } }),
+    request<BatchJob>(`/ops/batch${query({ filename })}`, { method: 'POST', body: csv, headers: { 'Content-Type': 'text/csv' } }),
   batchCsv: (job: BatchJob) => download(job.results_url),
-  clients: () => request<{ clients: ApiClient[] }>('/v1/clients'),
+  clients: () => request<{ clients: ApiClient[] }>('/ops/api-keys'),
   createClient: (name: string, rate_limit_per_minute?: number) =>
-    post<ApiClient & { api_key: string }>('/v1/clients', { name, rate_limit_per_minute }),
-  rotateClient: (id: number) => post<ApiClient & { api_key: string }>(`/v1/clients/${id}/rotate`, {}),
-  revokeClient: (id: number) => post<ApiClient>(`/v1/clients/${id}/revoke`, {}),
-  reports: () => request<ReportList>('/reports'),
-  report: (dataset: string, name: string) => request<Report>(`/reports/${dataset}/${name}`),
+    post<ApiClient & { api_key: string }>('/ops/api-keys', { name, rate_limit_per_minute }),
+  rotateClient: (id: number) => post<ApiClient & { api_key: string }>(`/ops/api-keys/${id}/rotate`, {}),
+  revokeClient: (id: number) => post<ApiClient>(`/ops/api-keys/${id}/revoke`, {}),
+  reports: () => request<ReportList>('/ops/reports'),
+  report: (dataset: string, name: string) => request<Report>(`/ops/reports/${dataset}/${name}`),
   auditCsv: async (params: { actor?: string; action?: string; q?: string }) => {
-    const response = await fetch(`${BASE}/audit/export.csv${query(params)}`, { headers: { Authorization: `Bearer ${getToken()}` } })
+    const response = await fetch(`${BASE}/ops/audit/export.csv${query(params)}`, { headers: { Authorization: `Bearer ${getToken()}` } })
     if (!response.ok) throw new ApiError(response.status, 'Could not export the audit log.')
     return response.blob()
   },
@@ -444,8 +444,8 @@ export function streamUrl(speed: number, restart: boolean) {
   const params = query({ token: getToken() ?? '', speed, restart: restart ? 'true' : undefined })
   if (BASE.startsWith('http')) {
     // The API is on another host: same address, WebSocket scheme.
-    return `${BASE.replace(/^http/, 'ws')}/stream${params}`
+    return `${BASE.replace(/^http/, 'ws')}/ops/stream${params}`
   }
   const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${protocol}://${window.location.host}${BASE}/stream${params}`
+  return `${protocol}://${window.location.host}${BASE}/ops/stream${params}`
 }

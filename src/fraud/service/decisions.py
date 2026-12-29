@@ -17,8 +17,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from fraud.features import compute_online_features, to_model_frame
-from fraud.service.core import SqlHistoryStore, audit, get_scorer, last_day, score_raw
+from fraud.features import to_model_frame
+from fraud.service.core import SqlHistoryStore, audit, get_scorer, last_day, online_features, score_raw
 from fraud.service.db import (
     AnalystCase,
     ApiClient,
@@ -31,54 +31,65 @@ from fraud.service.db import (
     Transaction,
     now,
 )
-from fraud.service.decision_rules import DECISIONS, decide, transaction_facts
+from fraud.service.decision_rules import DECISIONS, decide, decision_cost, transaction_facts
 from fraud.service.policy import active_version
 from fraud.service.settings import get_service_settings
 
 PENDING = "step_up_pending"
+# The decision the model's tier leads to on its own.
+TIER_DECISION = {"BLOCK": "BLOCK", "REVIEW": "STEP_UP"}
 
-
-# ---------------------------------------------------------------------------
-# Reasons and summaries
-# ---------------------------------------------------------------------------
 
 def _reasons(rule_hits: list[dict], model_reasons: list[str]) -> list[dict]:
-    reasons = [{"source": "rule", "code": h["rule_id"], "message": h["description"]} for h in rule_hits]
-    reasons += [{"source": "model", "code": "model", "message": f"The model reacted to {text}"} for text in model_reasons]
+    reasons = []
+    for hit in rule_hits:
+        reasons.append({"source": "rule", "code": hit["rule_id"], "message": hit["description"]})
+    for text in model_reasons:
+        reasons.append({"source": "model", "code": "model", "message": f"The model reacted to {text}"})
     return reasons
 
 
-def _summary(decision: str, probability: float, tier: str, rule_hits: list[dict], t_review: float, t_block: float) -> str:
-    """One plain sentence for the customer-facing app and the logs."""
-    by_rule = [h["description"].rstrip(".") for h in rule_hits if h["action"] == decision]
+def _model_explanation(tier: str, probability: float, t_review: float, t_block: float) -> str | None:
     score = "above 0.99" if probability > 0.99 else f"{probability:.3g}"
+    if tier == "BLOCK":
+        return f"the fraud score ({score}) is at or above the block threshold ({t_block:g})"
+    if tier == "REVIEW":
+        return f"the fraud score ({score}) is above the step-up threshold ({t_review:.3g})"
+    return None
+
+
+def _summary(decision: str, probability: float, tier: str, rule_hits: list[dict],
+             t_review: float, t_block: float) -> str:
+    """One plain sentence for the customer-facing app and the logs."""
     if decision == "APPROVE":
         return "Approved: no rule matched and the fraud score is below the step-up threshold."
-    model_part = {"BLOCK": f"the fraud score ({score}) is at or above the block threshold ({t_block:g})",
-                  "REVIEW": f"the fraud score ({score}) is above the step-up threshold ({t_review:.3g})"}.get(tier)
+    by_rule = [h["description"].rstrip(".") for h in rule_hits if h["action"] == decision]
+    by_model = _model_explanation(tier, probability, t_review, t_block)
     what = "Blocked" if decision == "BLOCK" else "Verification needed"
-    if by_rule and model_part and decision == {"BLOCK": "BLOCK", "REVIEW": "STEP_UP"}.get(tier):
-        return f"{what}: {by_rule[0].lower()}, and {model_part}."
+    model_agrees = by_model is not None and TIER_DECISION.get(tier) == decision
+    if by_rule and model_agrees:
+        return f"{what}: {by_rule[0].lower()}, and {by_model}."
     if by_rule:
         return f"{what}: {by_rule[0].lower()}."
-    return f"{what}: {model_part}."
+    return f"{what}: {by_model}."
 
 
-def payment_outcome(policy: dict, txn: dict, tier: str, probability: float, features: dict, model_reasons: list[str],
-                    t_review: float, t_block: float) -> dict:
+def payment_outcome(policy: dict, txn: dict, tier: str, probability: float, features: dict,
+                    model_reasons: list[str], t_review: float, t_block: float) -> dict:
     """Combine the model's tier with the policy's rules. POST /v1/decisions and
     the streaming scoring worker both decide through here."""
     decision, hits = decide(policy, tier, transaction_facts(txn, features))
-    return {"decision": decision, "rule_hits": hits, "reasons": _reasons(hits, model_reasons),
-            "summary": _summary(decision, probability, tier, hits, t_review, t_block)}
+    return {
+        "decision": decision,
+        "rule_hits": hits,
+        "reasons": _reasons(hits, model_reasons),
+        "summary": _summary(decision, probability, tier, hits, t_review, t_block),
+    }
 
-
-# ---------------------------------------------------------------------------
-# POST /v1/decisions
-# ---------------------------------------------------------------------------
 
 def request_hash(body: dict) -> str:
-    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def _otp_hash(challenge_id: str, code: str) -> str:
@@ -111,8 +122,13 @@ def make_decision(db: Session, client: ApiClient, body: dict, idempotency_key: s
         return current_view(db, record), True
 
     # Reserve the key before scoring, so a concurrent duplicate cannot score the payment twice.
-    record = PaymentDecision(id=f"d-{uuid.uuid4().hex[:20]}", client_id=client.id, idempotency_key=idempotency_key,
-                             request_hash=body_hash, client_reference=body.get("client_reference"))
+    record = PaymentDecision(
+        id=f"d-{uuid.uuid4().hex[:20]}",
+        client_id=client.id,
+        idempotency_key=idempotency_key,
+        request_hash=body_hash,
+        client_reference=body.get("client_reference"),
+    )
     db.add(record)
     try:
         db.commit()
@@ -131,36 +147,53 @@ def make_decision(db: Session, client: ApiClient, body: dict, idempotency_key: s
     return response, False
 
 
-def _decide(db: Session, client: ApiClient, record: PaymentDecision, body: dict, started: float) -> dict:
+def _start_step_up(db: Session, record: PaymentDecision) -> dict:
+    """Create a one-time code for the payment; returns what the client is told."""
     settings = get_service_settings()
+    challenge_id = f"otp-{uuid.uuid4().hex[:16]}"
+    code = f"{secrets.randbelow(10**6):06d}"
+    expires = now() + timedelta(seconds=settings.otp_ttl_seconds)
+    db.add(StepUpChallenge(
+        id=challenge_id,
+        decision_id=record.id,
+        code_hash=_otp_hash(challenge_id, code),
+        max_attempts=settings.otp_max_attempts,
+        expires_at=expires,
+    ))
+    step_up = {
+        "challenge_id": challenge_id,
+        "channel": "sms",
+        "expires_at": expires.isoformat(),
+        "attempts_left": settings.otp_max_attempts,
+        "verify_url": f"/v1/decisions/{record.id}/verify",
+    }
+    if settings.reveal_otp:
+        step_up["simulated_code"] = code       # demo only: stands in for the text message
+    return step_up
+
+
+def _decide(db: Session, client: ApiClient, record: PaymentDecision, body: dict, started: float) -> dict:
     txn = body["transaction"]
     scorer = get_scorer()
     policy = active_version(db)
     assessment = score_raw(db, txn, actor=f"client:{client.name}", open_case=False)
-    outcome = payment_outcome(policy.policy, txn, assessment.tier, assessment.fraud_probability, assessment.features,
-                              assessment.reasons, scorer.t_review, scorer.t_block)
-    decision, hits = outcome["decision"], outcome["rule_hits"]
+    outcome = payment_outcome(policy.policy, txn, assessment.tier, assessment.fraud_probability,
+                              assessment.features, assessment.reasons, scorer.t_review, scorer.t_block)
+    decision = outcome["decision"]
+    hits = outcome["rule_hits"]
+    needs_step_up = decision == "STEP_UP"
 
     record.assessment_id = assessment.id
-    record.decision, record.model_tier = decision, assessment.tier
-    record.model_version, record.policy_version = scorer.version, policy.id
-    record.amount, record.fraud_probability = float(txn["amount"]), assessment.fraud_probability
+    record.decision = decision
+    record.model_tier = assessment.tier
+    record.model_version = scorer.version
+    record.policy_version = policy.id
+    record.amount = float(txn["amount"])
+    record.fraud_probability = assessment.fraud_probability
     record.rule_hits = hits
-    record.status = PENDING if decision == "STEP_UP" else "decided"
-    record.final_decision = None if decision == "STEP_UP" else decision
-
-    step_up = None
-    if decision == "STEP_UP":
-        challenge_id = f"otp-{uuid.uuid4().hex[:16]}"
-        code = f"{secrets.randbelow(10**6):06d}"
-        expires = now() + timedelta(seconds=settings.otp_ttl_seconds)
-        db.add(StepUpChallenge(id=challenge_id, decision_id=record.id, code_hash=_otp_hash(challenge_id, code),
-                               max_attempts=settings.otp_max_attempts, expires_at=expires))
-        step_up = {"challenge_id": challenge_id, "channel": "sms", "expires_at": expires.isoformat(),
-                   "attempts_left": settings.otp_max_attempts,
-                   "verify_url": f"/v1/decisions/{record.id}/verify"}
-        if settings.reveal_otp:
-            step_up["simulated_code"] = code       # demo only: stands in for the text message
+    record.status = PENDING if needs_step_up else "decided"
+    record.final_decision = None if needs_step_up else decision
+    step_up = _start_step_up(db, record) if needs_step_up else None
 
     record.latency_ms = round((time.perf_counter() - started) * 1000, 2)
     record.response = {
@@ -181,9 +214,15 @@ def _decide(db: Session, client: ApiClient, record: PaymentDecision, body: dict,
         "created_at": record.created_at.isoformat(),
     }
     if decision != "APPROVE":
-        audit(db, f"client:{client.name}", "system", f"decision.{decision.lower()}", "payment_decision", record.id,
-              {"amount": record.amount, "fraud_probability": record.fraud_probability, "rules": [h["rule_id"] for h in hits],
-               "policy_version": policy.id, "model_version": scorer.version})
+        detail = {
+            "amount": record.amount,
+            "fraud_probability": record.fraud_probability,
+            "rules": [h["rule_id"] for h in hits],
+            "policy_version": policy.id,
+            "model_version": scorer.version,
+        }
+        audit(db, f"client:{client.name}", "system", f"decision.{decision.lower()}", "payment_decision",
+              record.id, detail)
     db.commit()
     return current_view(db, record)
 
@@ -193,26 +232,26 @@ def current_view(db: Session, record: PaymentDecision) -> dict:
     challenge = db.scalar(select(StepUpChallenge).where(StepUpChallenge.decision_id == record.id))
     case_id = None
     if record.assessment_id:
-        case_id = db.scalar(select(AnalystCase.id).where(AnalystCase.assessment_id == record.assessment_id))
-    view = {**record.response, "status": record.status, "final_decision": record.final_decision, "case_id": case_id}
+        case_query = select(AnalystCase.id).where(AnalystCase.assessment_id == record.assessment_id)
+        case_id = db.scalar(case_query)
+    view = {**record.response, "status": record.status, "final_decision": record.final_decision,
+            "case_id": case_id}
     if challenge is not None and view.get("step_up"):
-        view["step_up"] = {**view["step_up"], "status": challenge.status,
-                           "attempts_left": max(0, challenge.max_attempts - challenge.attempts)}
+        attempts_left = max(0, challenge.max_attempts - challenge.attempts)
+        view["step_up"] = {**view["step_up"], "status": challenge.status, "attempts_left": attempts_left}
     return view
 
 
 def get_decision(db: Session, client: ApiClient | None, decision_id: str) -> PaymentDecision:
     record = db.get(PaymentDecision, decision_id)
-    if record is None or (client is not None and record.client_id != client.id) or record.status == "processing":
+    missing = record is None or record.status == "processing"
+    other_clients = record is not None and client is not None and record.client_id != client.id
+    if missing or other_clients:
         raise HTTPException(404, "Decision not found")
     expire_step_ups(db)
     db.refresh(record)
     return record
 
-
-# ---------------------------------------------------------------------------
-# Step-up
-# ---------------------------------------------------------------------------
 
 def _open_case(db: Session, record: PaymentDecision, why: str) -> int:
     assessment = db.get(Assessment, record.assessment_id)
@@ -226,9 +265,12 @@ def _open_case(db: Session, record: PaymentDecision, why: str) -> int:
     return case.id
 
 
-def _settle_failed(db: Session, record: PaymentDecision, challenge: StepUpChallenge, outcome: str, why: str) -> int:
-    challenge.status, challenge.resolved_at = outcome, now()
-    record.status, record.final_decision = f"step_up_{outcome}", "BLOCK"
+def _settle_failed(db: Session, record: PaymentDecision, challenge: StepUpChallenge, outcome: str,
+                   why: str) -> int:
+    challenge.status = outcome
+    challenge.resolved_at = now()
+    record.status = f"step_up_{outcome}"
+    record.final_decision = "BLOCK"
     case_id = _open_case(db, record, why)
     audit(db, "system", "system", f"step_up.{outcome}", "payment_decision", record.id,
           {"case_id": case_id, "attempts": challenge.attempts, "amount": record.amount})
@@ -239,9 +281,9 @@ def expire_step_ups(db: Session) -> int:
     """Codes not entered in time count as abandoned: each opens an analyst case."""
     stale = db.scalars(select(StepUpChallenge).where(StepUpChallenge.status == "pending",
                                                      StepUpChallenge.expires_at < now())).all()
+    why = "Step-up check abandoned: the one-time code was not entered in time. The payment is held."
     for challenge in stale:
-        _settle_failed(db, challenge.decision, challenge, "abandoned",
-                       "Step-up check abandoned: the one-time code was not entered in time. The payment is held.")
+        _settle_failed(db, challenge.decision, challenge, "abandoned", why)
     if stale:
         db.commit()
     return len(stale)
@@ -261,9 +303,11 @@ def verify(db: Session, client: ApiClient, decision_id: str, code: str | None, a
                                  "Step-up check abandoned by the customer. The payment is held.")
         result.update(result="abandoned", case_id=case_id)
     elif hmac.compare_digest(challenge.code_hash, _otp_hash(challenge.id, code or "")):
-        challenge.status, challenge.resolved_at = "passed", now()
+        challenge.status = "passed"
+        challenge.resolved_at = now()
         challenge.attempts += 1
-        record.status, record.final_decision = "verified", "APPROVE"
+        record.status = "verified"
+        record.final_decision = "APPROVE"
         label = _record_label(db, record, is_fraud=False, note="step-up check passed")
         audit(db, "system", "system", "step_up.passed", "payment_decision", record.id,
               {"attempts": challenge.attempts, "amount": record.amount})
@@ -274,8 +318,8 @@ def verify(db: Session, client: ApiClient, decision_id: str, code: str | None, a
         if left > 0:
             result.update(result="wrong_code", attempts_left=left)
         else:
-            case_id = _settle_failed(db, record, challenge, "failed",
-                                     f"Step-up check failed: {challenge.attempts} wrong codes. The payment is held.")
+            why = f"Step-up check failed: {challenge.attempts} wrong codes. The payment is held."
+            case_id = _settle_failed(db, record, challenge, "failed", why)
             result.update(result="failed", case_id=case_id)
     db.commit()
     return {**result, "status": record.status, "final_decision": record.final_decision}
@@ -289,8 +333,13 @@ def _record_label(db: Session, record: PaymentDecision, is_fraud: bool, note: st
     db.add(FeedbackLabel(transaction_id=str(txn.id), is_fraud=int(is_fraud), source="customer",
                          transaction_step=txn.step, decided_step=txn.step, note=note))
     maturity = get_service_settings().label_maturity_days
-    return {"transaction_id": str(txn.id), "is_fraud": is_fraud, "source": "customer",
-            "usable_for_training_from_step": int(txn.step + maturity * 24), "label_maturity_days": maturity}
+    return {
+        "transaction_id": str(txn.id),
+        "is_fraud": is_fraud,
+        "source": "customer",
+        "usable_for_training_from_step": int(txn.step + maturity * 24),
+        "label_maturity_days": maturity,
+    }
 
 
 def on_case_decided(db: Session, assessment_id: str, action: str):
@@ -302,15 +351,30 @@ def on_case_decided(db: Session, assessment_id: str, action: str):
     record.final_decision = "APPROVE" if action == "approve" else "BLOCK"
 
 
-# ---------------------------------------------------------------------------
-# Batch scoring
-# ---------------------------------------------------------------------------
-
 REQUIRED_COLUMNS = ["step", "type", "amount", "nameDest", "oldbalanceOrg", "newbalanceOrig", "oldbalanceDest",
                     "newbalanceDest"]
 LABEL_COLUMNS = ("isFraud", "actual_fraud", "is_fraud")
+LABEL_VALUES = ("0", "1", "0.0", "1.0")
 FLOAT_COLUMNS = ["amount", "oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest"]
 TYPES = ("CASH_IN", "CASH_OUT", "DEBIT", "PAYMENT", "TRANSFER")
+ERRORS_SHOWN = 10
+
+
+def _parse_row(row: dict, label: str | None) -> dict:
+    """One CSV row as a raw transaction. Raises ValueError (or TypeError) for a bad row."""
+    txn = {
+        "step": int(float(row["step"])),
+        "type": row["type"].strip().upper(),
+        "nameDest": row["nameDest"].strip(),
+        "nameOrig": (row.get("nameOrig") or "").strip() or None,
+    }
+    for column in FLOAT_COLUMNS:
+        txn[column] = float(row[column])
+    if txn["type"] not in TYPES or not txn["nameDest"] or txn["step"] < 0 or txn["amount"] < 0:
+        raise ValueError
+    if label and row[label] not in LABEL_VALUES:
+        raise ValueError
+    return txn
 
 
 def parse_batch(text: str, max_rows: int) -> tuple[list[dict], list[dict], str | None]:
@@ -326,20 +390,17 @@ def parse_batch(text: str, max_rows: int) -> tuple[list[dict], list[dict], str |
         if number > max_rows:
             raise HTTPException(413, f"At most {max_rows:,} rows per batch")
         try:
-            txn = {"step": int(float(row["step"])), "type": row["type"].strip().upper(), "nameDest": row["nameDest"].strip(),
-                   "nameOrig": (row.get("nameOrig") or "").strip() or None, **{k: float(row[k]) for k in FLOAT_COLUMNS}}
-            if txn["type"] not in TYPES or not txn["nameDest"] or txn["step"] < 0 or txn["amount"] < 0:
-                raise ValueError
-            if label and row[label] not in ("0", "1", "0.0", "1.0"):
-                raise ValueError
+            txn = _parse_row(row, label)
         except (TypeError, ValueError):
             errors.append(number)
             continue
         txns.append(txn)
         originals.append(row)
     if errors:
-        shown = ", ".join(str(e) for e in errors[:10])
-        raise HTTPException(422, f"{len(errors)} rows could not be read (rows {shown}{', ...' if len(errors) > 10 else ''}). "
+        shown = ", ".join(str(e) for e in errors[:ERRORS_SHOWN])
+        if len(errors) > ERRORS_SHOWN:
+            shown += ", ..."
+        raise HTTPException(422, f"{len(errors)} rows could not be read (rows {shown}). "
                                  f"Types must be one of {list(TYPES)}; numbers must be numbers; labels 0 or 1.")
     if not txns:
         raise HTTPException(422, "The CSV has no rows")
@@ -354,53 +415,80 @@ def score_batch(db: Session, txns: list[dict], policy: dict) -> list[dict]:
     as if it had arrived one payment at a time.
     """
     scorer = get_scorer()
-    store, history = SqlHistoryStore(db), {}
+    store = SqlHistoryStore(db)
+    history = {}
     features = []
     for txn in txns:
-        if txn["nameDest"] not in history:
-            history[txn["nameDest"]] = store.get(txn["nameDest"])
-        steps, amounts = history[txn["nameDest"]]
-        features.append(compute_online_features(
-            history_steps=steps, history_amounts=amounts, step=txn["step"], type=txn["type"], amount=txn["amount"],
-            old_balance_origin=txn["oldbalanceOrg"], new_balance_origin=txn["newbalanceOrig"],
-            old_balance_destination=txn["oldbalanceDest"], new_balance_destination=txn["newbalanceDest"]))
+        recipient = txn["nameDest"]
+        if recipient not in history:
+            history[recipient] = store.get(recipient)
+        steps, amounts = history[recipient]
+        features.append(online_features(txn, steps, amounts))
         steps.append(txn["step"])
         amounts.append(txn["amount"])
     frame = to_model_frame(features, scorer.base_columns)
-    scored = scorer.score_frame(frame, current_day=max(t["step"] for t in txns) // 24)
+    last_day_in_file = max(t["step"] for t in txns) // 24
+    scored = scorer.score_frame(frame, current_day=last_day_in_file)
     results = []
     for i, txn in enumerate(txns):
         tier = scored["tier"].iat[i]
         decision, hits = decide(policy, tier, transaction_facts(txn, features[i]))
         model_reasons = scorer.top_reasons(frame.iloc[[i]]) if tier != "ALLOW" else []
-        results.append({"decision": decision, "fraud_probability": float(scored["fraud_probability"].iat[i]),
-                        "model_tier": tier, "rule_hits": [h["rule_id"] for h in hits],
-                        "reasons": [r["message"] for r in _reasons(hits, model_reasons)]})
+        results.append({
+            "decision": decision,
+            "fraud_probability": float(scored["fraud_probability"].iat[i]),
+            "model_tier": tier,
+            "rule_hits": [h["rule_id"] for h in hits],
+            "reasons": [r["message"] for r in _reasons(hits, model_reasons)],
+        })
     return results
 
 
 def batch_summary(txns: list[dict], results: list[dict], labels: list[int] | None, costs: dict) -> dict:
     decisions = np.array([r["decision"] for r in results])
     amounts = np.array([t["amount"] for t in txns])
-    summary = {"rows": len(results),
-               "decisions": {d: {"count": int((decisions == d).sum()), "amount": float(amounts[decisions == d].sum())}
-                             for d in DECISIONS},
-               "rule_matches": {}}
+    by_decision = {}
+    for d in DECISIONS:
+        chosen = decisions == d
+        by_decision[d] = {"count": int(chosen.sum()), "amount": float(amounts[chosen].sum())}
+    rule_matches = {}
     for r in results:
         for rule in r["rule_hits"]:
-            summary["rule_matches"][rule] = summary["rule_matches"].get(rule, 0) + 1
+            rule_matches[rule] = rule_matches.get(rule, 0) + 1
+    summary = {"rows": len(results), "decisions": by_decision, "rule_matches": rule_matches}
     if labels is not None:
-        y = np.array(labels, dtype=bool)
-        missed, false_block, step_up = (decisions == "APPROVE") & y, (decisions == "BLOCK") & ~y, decisions == "STEP_UP"
+        is_fraud = np.array(labels, dtype=bool)
+        blocked = decisions == "BLOCK"
+        stepped_up = decisions == "STEP_UP"
+        approved_fraud = (decisions == "APPROVE") & is_fraud
         summary["with_labels"] = {
-            "fraud": int(y.sum()), "fraud_blocked": int(((decisions == "BLOCK") & y).sum()),
-            "fraud_stepped_up": int((step_up & y).sum()), "fraud_approved": int(missed.sum()),
-            "fraud_amount_approved": float(amounts[missed].sum()), "legitimate_blocked": int(false_block.sum()),
-            "legitimate_stepped_up": int((step_up & ~y).sum()),
-            "cost": float(amounts[missed].sum() + costs["false_block"] * false_block.sum() + costs["step_up"] * step_up.sum()),
+            "fraud": int(is_fraud.sum()),
+            "fraud_blocked": int((blocked & is_fraud).sum()),
+            "fraud_stepped_up": int((stepped_up & is_fraud).sum()),
+            "fraud_approved": int(approved_fraud.sum()),
+            "fraud_amount_approved": float(amounts[approved_fraud].sum()),
+            "legitimate_blocked": int((blocked & ~is_fraud).sum()),
+            "legitimate_stepped_up": int((stepped_up & ~is_fraud).sum()),
+            "cost": decision_cost(decisions, is_fraud, amounts, costs),
             "cost_assumptions": costs,
         }
     return summary
+
+
+RESULT_COLUMNS = ["decision", "fraud_probability", "model_tier", "rule_hits", "reasons"]
+
+
+def _results_csv(originals: list[dict], results: list[dict]) -> str:
+    """The uploaded rows with the decision columns added."""
+    out = io.StringIO()
+    columns = list(originals[0].keys())
+    writer = csv.writer(out)
+    writer.writerow(["row", *columns, *RESULT_COLUMNS])
+    for number, (row, r) in enumerate(zip(originals, results, strict=True), start=1):
+        added = [r["decision"], f"{r['fraud_probability']:.6g}", r["model_tier"], ";".join(r["rule_hits"]),
+                 " | ".join(r["reasons"])]
+        writer.writerow([number, *(row[c] for c in columns), *added])
+    return out.getvalue()
 
 
 def run_batch(db: Session, text: str, filename: str, submitted_by: str) -> BatchJob:
@@ -412,33 +500,40 @@ def run_batch(db: Session, text: str, filename: str, submitted_by: str) -> Batch
     summary = batch_summary(txns, results, labels, policy.policy["costs"])
     summary["label_column"] = label
 
-    out = io.StringIO()
-    columns = list(originals[0].keys())
-    writer = csv.writer(out)
-    writer.writerow(["row", *columns, "decision", "fraud_probability", "model_tier", "rule_hits", "reasons"])
-    for number, (row, r) in enumerate(zip(originals, results, strict=True), start=1):
-        writer.writerow([number, *(row[c] for c in columns), r["decision"], f"{r['fraud_probability']:.6g}",
-                         r["model_tier"], ";".join(r["rule_hits"]), " | ".join(r["reasons"])])
-    scorer = get_scorer()
-    job = BatchJob(id=f"b-{uuid.uuid4().hex[:16]}", submitted_by=submitted_by, filename=filename[:128], row_count=len(txns),
-                   policy_version=policy.id, model_version=scorer.version, summary=summary, result_csv=out.getvalue())
+    job = BatchJob(
+        id=f"b-{uuid.uuid4().hex[:16]}",
+        submitted_by=submitted_by,
+        filename=filename[:128],
+        row_count=len(txns),
+        policy_version=policy.id,
+        model_version=get_scorer().version,
+        summary=summary,
+        result_csv=_results_csv(originals, results),
+    )
     db.add(job)
     db.commit()
     return job
 
 
 def batch_row(job: BatchJob) -> dict:
-    return {"batch_id": job.id, "submitted_by": job.submitted_by, "filename": job.filename, "rows": job.row_count,
-            "policy_version": job.policy_version, "model_version": job.model_version, "summary": job.summary,
-            "created_at": job.created_at.isoformat(), "results_url": f"/v1/batch/{job.id}/results.csv"}
+    return {
+        "batch_id": job.id,
+        "submitted_by": job.submitted_by,
+        "filename": job.filename,
+        "rows": job.row_count,
+        "policy_version": job.policy_version,
+        "model_version": job.model_version,
+        "summary": job.summary,
+        "created_at": job.created_at.isoformat(),
+        "results_url": f"/ops/batch/{job.id}/results.csv",
+    }
 
-
-# ---------------------------------------------------------------------------
-# Business KPIs
-# ---------------------------------------------------------------------------
 
 def _p95(values: list[float]) -> float | None:
     return float(np.percentile(values, 95)) if values else None
+
+
+FIRST_DECISION = {"ALLOW": "APPROVE", "REVIEW": "STEP_UP", "BLOCK": "BLOCK"}
 
 
 def business_kpis(db: Session) -> dict:
@@ -461,41 +556,54 @@ def business_kpis(db: Session) -> dict:
     prevented = 0.0
     blocked_known = blocked_legit = 0
     for _, tier, amount, true_label, decision, final, case_status in rows:
-        first = decision or {"ALLOW": "APPROVE", "REVIEW": "STEP_UP", "BLOCK": "BLOCK"}[tier]
+        # Payments from the decisions API have a decision; the others only a tier.
+        first = decision or FIRST_DECISION[tier]
         step_ups += first == "STEP_UP"
-        stopped = (final == "BLOCK") if decision else (tier == "BLOCK" or case_status == "declined")
-        if stopped and (true_label == 1 or case_status == "declined"):
+        declined = case_status == "declined"
+        if decision:
+            is_block = final == "BLOCK"
+            stopped = is_block
+        else:
+            is_block = tier == "BLOCK"
+            stopped = is_block or declined
+        if stopped and (true_label == 1 or declined):
             prevented += amount
-        is_block = (final == "BLOCK") if decision else tier == "BLOCK"
         if is_block:
             blocked += 1
-            if true_label is not None or case_status in ("approved", "declined"):
+            outcome_known = true_label is not None or case_status in ("approved", "declined")
+            if outcome_known:
                 blocked_known += 1
                 blocked_legit += true_label == 0 or case_status == "approved"
 
-    queue = db.execute(select(func.count(), func.coalesce(func.sum(AnalystCase.amount), 0.0))
-                       .where(AnalystCase.status.in_(("open", "escalated")))).one()
+    queue_total = func.coalesce(func.sum(AnalystCase.amount), 0.0)
+    waiting = AnalystCase.status.in_(("open", "escalated"))
+    queue_cases, queue_amount = db.execute(select(func.count(), queue_total).where(waiting)).one()
     since = last_day()
-    decided_today = db.scalar(select(func.count()).select_from(AnalystCase)
-                              .where(AnalystCase.closed_at >= since)) or 0
-    analysts_today = db.scalar(select(func.count(func.distinct(AnalystCase.decided_by)))
-                               .where(AnalystCase.closed_at >= since)) or 0
-    latencies = [v for v in db.scalars(select(PaymentDecision.latency_ms).where(PaymentDecision.latency_ms.is_not(None)))]
-    recent = [v for v in db.scalars(select(PaymentDecision.latency_ms).where(PaymentDecision.latency_ms.is_not(None),
-                                                                              PaymentDecision.created_at >= since))]
-    challenges = dict(db.execute(select(StepUpChallenge.status, func.count()).group_by(StepUpChallenge.status)).all())
+    closed_today = AnalystCase.closed_at >= since
+    decided_today = db.scalar(select(func.count()).select_from(AnalystCase).where(closed_today)) or 0
+    analysts_today = db.scalar(select(func.count(func.distinct(AnalystCase.decided_by))).where(closed_today)) or 0
+    timed = PaymentDecision.latency_ms.is_not(None)
+    latencies = list(db.scalars(select(PaymentDecision.latency_ms).where(timed)))
+    recent = list(db.scalars(select(PaymentDecision.latency_ms).where(timed, PaymentDecision.created_at >= since)))
+    by_status = select(StepUpChallenge.status, func.count()).group_by(StepUpChallenge.status)
+    challenges = dict(db.execute(by_status).all())
     settled = sum(challenges.get(s, 0) for s in ("passed", "failed", "abandoned"))
+    decisions_query = (select(PaymentDecision.decision, func.count())
+                       .where(PaymentDecision.decision.is_not(None))
+                       .group_by(PaymentDecision.decision))
+    latency_sample = recent or latencies
     return {
         "fraud_loss_prevented": {
             "value": prevented, "unit": "amount",
             "definition": "Amount of stopped payments (blocked, held after a failed step-up, or declined by an analyst) "
                           "that are confirmed fraud: by the replayed data's known label or by an analyst's decline."},
         "money_at_risk_in_queue": {
-            "value": float(queue[1]), "unit": "amount", "cases": int(queue[0]),
+            "value": float(queue_amount), "unit": "amount", "cases": int(queue_cases),
             "definition": "Amount of the payments waiting in the analyst queue (open or escalated cases)."},
         "step_up_rate": {
             "value": step_ups / total if total else None, "unit": "share", "count": step_ups, "of": total,
-            "definition": "Share of scored payments that were asked for a one-time code (REVIEW tier for the older endpoints)."},
+            "definition": "Share of scored payments that were asked for a one-time code "
+                          "(REVIEW tier for the older endpoints)."},
         "step_up_outcomes": {"value": challenges, "settled": settled,
                              "pass_rate": challenges.get("passed", 0) / settled if settled else None},
         "false_block_rate": {
@@ -504,18 +612,17 @@ def business_kpis(db: Session) -> dict:
             "definition": "Of blocked payments whose outcome is known (a label or an analyst's verdict), the share that were "
                           "legitimate."},
         "analyst_workload": {
-            "value": int(queue[0]), "unit": "cases", "decided_last_24h": int(decided_today),
+            "value": int(queue_cases), "unit": "cases", "decided_last_24h": int(decided_today),
             "analysts_active_last_24h": int(analysts_today),
             "per_analyst_last_24h": decided_today / analysts_today if analysts_today else None,
             "definition": "Open and escalated cases, and cases closed in the last 24 hours."},
         "p95_decision_ms": {
-            "value": _p95(recent) if recent else _p95(latencies), "unit": "ms",
-            "count": len(recent) if recent else len(latencies), "window": "last 24 hours" if recent else "all time",
-            "definition": "95th percentile of the time POST /v1/decisions spent on a payment, measured inside the service."},
+            "value": _p95(latency_sample), "unit": "ms", "count": len(latency_sample),
+            "window": "last 24 hours" if recent else "all time",
+            "definition": "95th percentile of the time POST /v1/decisions spent on a payment, "
+                          "measured inside the service."},
         "decisions_api": {
             "count": len(latencies),
-            "by_decision": dict(db.execute(select(PaymentDecision.decision, func.count())
-                                           .where(PaymentDecision.decision.is_not(None))
-                                           .group_by(PaymentDecision.decision)).all())},
+            "by_decision": dict(db.execute(decisions_query).all())},
         "scored_payments": total,
     }

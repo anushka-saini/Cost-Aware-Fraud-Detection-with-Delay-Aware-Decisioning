@@ -18,6 +18,11 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
+def as_utc(value: datetime) -> datetime:
+    """A datetime with its UTC zone, for values that come back without one."""
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
 class UTCDateTime(TypeDecorator):
     """A timezone-aware UTC datetime on every backend. SQLite stores
     datetimes without a zone, so the zone is put back when rows are read."""
@@ -306,10 +311,6 @@ class BatchJob(Base):
     result_csv: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now, index=True)
 
-
-# ---------------------------------------------------------------------------
-# Engine and sessions
-# ---------------------------------------------------------------------------
 
 def with_driver(url: str) -> str:
     """Hosting platforms hand out PostgreSQL addresses as postgres:// or

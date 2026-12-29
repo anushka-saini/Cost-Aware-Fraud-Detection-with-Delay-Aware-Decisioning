@@ -9,7 +9,7 @@ def test_breakdown_adds_up_to_the_held_out_test(client, analyst):
     metrics = load_metrics()
     if "breakdown_by_type_and_amount" not in metrics:
         pytest.skip("scripts/breakdown_by_type_and_amount.py has not been run")
-    breakdown = client.get("/explainability", headers=analyst).json()["breakdown"]
+    breakdown = client.get("/ops/results/explainability", headers=analyst).json()["breakdown"]
     assert breakdown == metrics["breakdown_by_type_and_amount"]
 
     held = metrics["final_test"]

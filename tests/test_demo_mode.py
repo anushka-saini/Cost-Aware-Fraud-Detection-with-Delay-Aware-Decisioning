@@ -52,18 +52,18 @@ def test_demo_refuses_model_switch_and_only_logs_proposals(demo_on, admin):
     scorer = core.get_scorer()
     before = (scorer.version, scorer.t_review, scorer.t_block)
 
-    response = demo_on.post("/models/rollback", json={"reason": "a visitor tries"}, headers=admin)
+    response = demo_on.post("/ops/models/rollback", json={"reason": "a visitor tries"}, headers=admin)
     assert response.status_code == 403
 
     proposal = {"t_review": 0.01, "t_block": 0.5, "cost_false_block": 5, "cost_review": 1, "split": "eval_2",
                 "rationale": "a visitor's idea"}
-    response = demo_on.post("/thresholds/proposals", json=proposal, headers=admin)
+    response = demo_on.post("/ops/thresholds/proposals", json=proposal, headers=admin)
     assert response.status_code == 200
     assert response.json()["applied"] is False
 
     scorer = core.get_scorer()
     assert (scorer.version, scorer.t_review, scorer.t_block) == before
-    logged = demo_on.get("/audit", params={"action": "thresholds.propose"}, headers=admin).json()
+    logged = demo_on.get("/ops/audit", params={"action": "thresholds.propose"}, headers=admin).json()
     assert logged["total"] == 1
 
 
@@ -105,11 +105,11 @@ def test_the_reset_clears_decisions_and_restores_the_starting_policy(demo_on, ad
     with database.SessionLocal() as s:
         demo.reset_if_due(s)
         started = demo.last_reset(s)
-    policy = demo_on.get("/v1/policy", headers=admin).json()["active"]["policy"]
+    policy = demo_on.get("/ops/policy", headers=admin).json()["active"]["policy"]
     policy["lists"]["blocked_recipients"] = ["C_VISITOR"]
-    version = demo_on.post("/v1/policy/proposals", json={"policy": policy, "summary": "a visitor's rule"},
+    version = demo_on.post("/ops/policy/proposals", json={"policy": policy, "summary": "a visitor's rule"},
                            headers=admin).json()["version"]
-    demo_on.post(f"/v1/policy/proposals/{version}/approve", json={"note": "approved"}, headers=approver)
+    demo_on.post(f"/ops/policy/proposals/{version}/approve", json={"note": "approved"}, headers=approver)
     txn = {"step": 350, "type": "PAYMENT", "amount": 10.0, "nameDest": "C_VISITOR", "oldbalanceOrg": 100.0,
            "newbalanceOrig": 90.0, "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
     assert demo_on.post("/v1/decisions", json={"transaction": txn},
@@ -120,13 +120,13 @@ def test_the_reset_clears_decisions_and_restores_the_starting_policy(demo_on, ad
         assert count(s, database.PaymentDecision) == 0 and count(s, database.StepUpChallenge) == 0
         assert [(v.id, v.status) for v in s.scalars(select(database.PolicyVersion))] == [(1, "active")]
         assert count(s, database.ApiClient) == 1                  # the demo app's key keeps working
-    assert demo_on.get("/v1/policy", headers=admin).json()["active"]["version"] == 1
+    assert demo_on.get("/ops/policy", headers=admin).json()["active"]["version"] == 1
 
 
 def test_api_keys_cannot_be_changed_in_the_demo(demo_on, admin):
-    assert demo_on.post("/v1/clients", json={"name": "visitor-app"}, headers=admin).status_code == 403
-    assert demo_on.post("/v1/clients/1/revoke", headers=admin).status_code == 403
-    assert demo_on.post("/v1/clients/1/rotate", headers=admin).status_code == 403
+    assert demo_on.post("/ops/api-keys", json={"name": "visitor-app"}, headers=admin).status_code == 403
+    assert demo_on.post("/ops/api-keys/1/revoke", headers=admin).status_code == 403
+    assert demo_on.post("/ops/api-keys/1/rotate", headers=admin).status_code == 403
 
 def test_no_reset_outside_demo_mode(client):
     assert get_service_settings().demo_mode is False
@@ -138,11 +138,11 @@ def test_no_reset_outside_demo_mode(client):
 
 
 def test_status_shows_the_reset_schedule_in_demo(demo_on):
-    body = demo_on.get("/status").json()            # the first request also starts the clock
+    body = demo_on.get("/ops/status").json()            # the first request also starts the clock
     reset = body["demo_reset"]
     assert reset["every_hours"] == get_service_settings().demo_reset_hours
     assert reset["last_reset_at"] and reset["next_reset_at"]
 
 
 def test_status_has_no_reset_schedule_outside_demo(client):
-    assert client.get("/status").json()["demo_reset"] is None
+    assert client.get("/ops/status").json()["demo_reset"] is None

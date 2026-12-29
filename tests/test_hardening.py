@@ -17,10 +17,6 @@ from fraud.service.setup import prepare_database
 STRONG_SECRET = "a-long-random-secret-for-the-tests-0123456789"
 
 
-# ---------------------------------------------------------------------------
-# Settings
-# ---------------------------------------------------------------------------
-
 def test_production_refuses_unsafe_settings():
     unsafe = ServiceSettings(environment="production", jwt_secret=DEV_SECRET)
     with pytest.raises(RuntimeError, match="FRAUD_JWT_SECRET"):
@@ -45,20 +41,16 @@ def test_development_only_warns():
     assert any("FRAUD_JWT_SECRET" in p for p in problems)
 
 
-# ---------------------------------------------------------------------------
-# Middleware
-# ---------------------------------------------------------------------------
-
 def test_login_attempts_have_their_own_limit():
     app = FastAPI()
 
-    @app.post("/auth/login")
+    @app.post("/ops/auth/login")
     def login():
         return {"ok": True}
 
     app.add_middleware(RateLimitMiddleware, per_minute=100, login_per_minute=2)
     client = TestClient(app)
-    codes = [client.post("/auth/login").status_code for _ in range(3)]
+    codes = [client.post("/ops/auth/login").status_code for _ in range(3)]
     assert codes == [200, 200, 429]
 
 
@@ -73,17 +65,13 @@ def test_security_headers_on_every_response(client):
 @needs_model
 def test_oversized_requests_are_refused(client):
     too_big = "x" * (get_service_settings().max_request_bytes + 1)
-    response = client.post("/score/raw", content=too_big, headers={"Content-Type": "application/json"})
+    response = client.post("/ops/score", content=too_big, headers={"Content-Type": "application/json"})
     assert response.status_code == 413
 
 
-# ---------------------------------------------------------------------------
-# Status and demo mode
-# ---------------------------------------------------------------------------
-
 @needs_model
 def test_status_reports_model_database_and_mode(client):
-    response = client.get("/status")
+    response = client.get("/ops/status")
     assert response.status_code == 200, response.text
     body = response.json()
     scorer = core.get_scorer()
@@ -98,25 +86,21 @@ def test_status_reports_model_database_and_mode(client):
 @needs_model
 def test_demo_accounts_are_hidden_in_production(client, monkeypatch):
     settings = get_service_settings()
-    assert client.get("/status").json()["demo_accounts"]          # development, demo passwords: shown
+    assert client.get("/ops/status").json()["demo_accounts"]          # development, demo passwords: shown
     monkeypatch.setattr(settings, "environment", "production")
-    assert client.get("/status").json()["demo_accounts"] is None
+    assert client.get("/ops/status").json()["demo_accounts"] is None
     monkeypatch.setattr(settings, "demo_mode", True)
-    assert client.get("/status").json()["demo_accounts"]          # a public demo: shown
+    assert client.get("/ops/status").json()["demo_accounts"]          # a public demo: shown
 
 
 @needs_model
 def test_demo_mode_shows_accounts_and_blocks_rollback(client, admin, monkeypatch):
     monkeypatch.setattr(get_service_settings(), "demo_mode", True)
-    accounts = client.get("/status").json()["demo_accounts"]
+    accounts = client.get("/ops/status").json()["demo_accounts"]
     assert {a["role"] for a in accounts} == {"analyst", "admin"}
-    response = client.post("/models/rollback", json={"reason": "demo visitor"}, headers=admin)
+    response = client.post("/ops/models/rollback", json={"reason": "demo visitor"}, headers=admin)
     assert response.status_code == 403
 
-
-# ---------------------------------------------------------------------------
-# Several workers
-# ---------------------------------------------------------------------------
 
 @needs_model
 def test_setup_is_safe_to_run_twice(client):
@@ -146,11 +130,11 @@ def test_workers_follow_the_active_version_in_the_database(client):
 
     try:
         mark_active(other)
-        client.get("/model-info")
+        client.get("/ops/models/active")
         assert core.get_scorer().version == other
     finally:
         mark_active(serving)
-        client.get("/model-info")
+        client.get("/ops/models/active")
     assert core.get_scorer().version == serving
 
 

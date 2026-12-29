@@ -83,10 +83,6 @@ def transaction_facts(txn: dict, features: dict) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# Validation
-# ---------------------------------------------------------------------------
-
 def _check_test(test: dict, lists: dict, where: str):
     if not isinstance(test, dict) or set(test) != {"field", "op", "value"}:
         raise PolicyError(f"{where}: each test needs exactly field, op and value")
@@ -158,10 +154,6 @@ def validate_policy(policy: dict) -> None:
             _check_test(test, lists, where)
 
 
-# ---------------------------------------------------------------------------
-# Evaluation
-# ---------------------------------------------------------------------------
-
 def _holds(test: dict, facts: dict, lists: dict) -> bool:
     actual, op, value = facts[test["field"]], test["op"], test["value"]
     if isinstance(value, str) and value.startswith("@"):
@@ -192,7 +184,8 @@ def matching_rules(policy: dict, facts: dict) -> list[dict]:
             continue
         join, tests = next(iter(rule["when"].items()))
         results = (_holds(t, facts, lists) for t in tests)
-        if all(results) if join == "all" else any(results):
+        matched = all(results) if join == "all" else any(results)
+        if matched:
             hits.append({"rule_id": rule["id"], "action": rule["action"], "description": rule["description"]})
     return hits
 
@@ -201,6 +194,20 @@ def combine(model_tier: str, rule_hits: list[dict]) -> str:
     """The strictest of the model's decision and every matched rule's action."""
     candidates = [TIER_TO_DECISION[model_tier], *(h["action"] for h in rule_hits)]
     return max(candidates, key=STRICTNESS.__getitem__)
+
+
+def decision_cost(decisions, is_fraud, amounts, costs: dict) -> float:
+    """The cost of a set of decisions on labelled payments (numpy arrays).
+
+    An approved fraud costs its amount, a blocked legitimate payment costs
+    ``false_block`` and every step-up costs ``step_up``."""
+    approved_fraud = (decisions == "APPROVE") & is_fraud
+    blocked_legitimate = (decisions == "BLOCK") & ~is_fraud
+    stepped_up = decisions == "STEP_UP"
+    fraud_loss = amounts[approved_fraud].sum()
+    block_cost = costs["false_block"] * blocked_legitimate.sum()
+    step_up_cost = costs["step_up"] * stepped_up.sum()
+    return float(fraud_loss + block_cost + step_up_cost)
 
 
 def decide(policy: dict, model_tier: str, facts: dict) -> tuple[str, list[dict]]:

@@ -1,7 +1,8 @@
-"""The analysis pipeline's stage reports (reports/<dataset>/), for the dashboard's Reports page.
+"""The analysis pipeline's stage reports (reports/<dataset>/), for the
+dashboard's Reports page: /ops/reports.
 
-The reports are the project's published results, so like /results these
-endpoints need no sign-in (an <img> tag cannot send a token anyway).
+The reports are the project's published results, so like /ops/results/metrics
+these endpoints need no sign-in (an <img> tag cannot send a token anyway).
 """
 
 import re
@@ -12,7 +13,7 @@ from fastapi.responses import FileResponse
 
 from fraud.config import PROJECT_ROOT
 
-router = APIRouter(prefix="/reports", tags=["reports"])
+router = APIRouter(prefix="/ops/reports", tags=["reports"])
 REPORTS_DIR = PROJECT_ROOT / "reports"
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_\-]+$")
 FIRST = ("REPORT", "MODEL_CARD")          # shown before the numbered stage reports
@@ -25,8 +26,14 @@ def _title(path: Path) -> str:
     return path.stem
 
 
+def _report_order(path: Path) -> tuple:
+    """REPORT and MODEL_CARD first, then the stage reports by name."""
+    position = FIRST.index(path.stem) if path.stem in FIRST else len(FIRST)
+    return position, path.stem
+
+
 def _reports(dataset_dir: Path) -> list[dict]:
-    files = sorted(dataset_dir.glob("*.md"), key=lambda p: (FIRST.index(p.stem) if p.stem in FIRST else len(FIRST), p.stem))
+    files = sorted(dataset_dir.glob("*.md"), key=_report_order)
     return [{"name": p.stem, "title": _title(p)} for p in files]
 
 
@@ -50,7 +57,7 @@ def list_reports():
 
 @router.get("/{dataset}/{name}")
 def read_report(dataset: str, name: str):
-    """One report's Markdown. Figures it links to are under /reports/{dataset}/figures/."""
+    """One report's Markdown. Figures it links to are under /ops/reports/{dataset}/figures/."""
     folder = _dataset_dir(dataset)
     path = folder / f"{name}.md"
     if not SAFE_NAME.match(name) or not path.is_file():
@@ -63,7 +70,9 @@ def read_report(dataset: str, name: str):
 def report_figure(dataset: str, filename: str):
     folder = _dataset_dir(dataset) / "figures"
     stem, _, suffix = filename.rpartition(".")
+    suffix = suffix.lower()
     path = folder / filename
-    if suffix.lower() not in ("png", "svg") or not SAFE_NAME.match(stem) or not path.is_file():
+    if suffix not in ("png", "svg") or not SAFE_NAME.match(stem) or not path.is_file():
         raise HTTPException(404, "Figure not found")
-    return FileResponse(path, media_type="image/svg+xml" if suffix.lower() == "svg" else "image/png")
+    media_type = "image/svg+xml" if suffix == "svg" else "image/png"
+    return FileResponse(path, media_type=media_type)

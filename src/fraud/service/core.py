@@ -12,7 +12,7 @@ from fastapi import Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from fraud.features import compute_online_features, hour_sin_cos, to_model_frame
+from fraud.features import compute_online_features, to_model_frame
 from fraud.registry import list_versions, load_bundle
 from fraud.service.db import AnalystCase, Assessment, AuditLog, ModelVersion, Transaction, get_db, now
 from fraud.service.settings import get_service_settings
@@ -20,10 +20,6 @@ from fraud.serving import Scorer
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 
-
-# ---------------------------------------------------------------------------
-# Active model
-# ---------------------------------------------------------------------------
 
 class ModelState:
     """The scorer currently serving. Swapped atomically on activate / rollback."""
@@ -50,13 +46,30 @@ def get_scorer() -> Scorer:
     return state.scorer
 
 
+def online_features(txn: dict, history_steps: list, history_amounts: list) -> dict:
+    """The model's features for one raw transaction, given the recipient's earlier steps and amounts."""
+    return compute_online_features(
+        history_steps=history_steps,
+        history_amounts=history_amounts,
+        step=txn["step"],
+        type=txn["type"],
+        amount=txn["amount"],
+        old_balance_origin=txn["oldbalanceOrg"],
+        new_balance_origin=txn["newbalanceOrig"],
+        old_balance_destination=txn["oldbalanceDest"],
+        new_balance_destination=txn["newbalanceDest"],
+    )
+
+
+WARM_UP_PAYMENT = {"step": 1, "type": "PAYMENT", "amount": 1.0, "oldbalanceOrg": 1.0, "newbalanceOrig": 0.0,
+                   "oldbalanceDest": 0.0, "newbalanceDest": 1.0}
+
+
 def warm_up(scorer: Scorer):
     """Explain one made-up payment, so SHAP is imported and the explainers
     are built at startup rather than during the first flagged payment
     (which then took about ten seconds)."""
-    features = compute_online_features(history_steps=[], history_amounts=[], step=1, type="PAYMENT", amount=1.0,
-                                       old_balance_origin=1.0, new_balance_origin=0.0, old_balance_destination=0.0,
-                                       new_balance_destination=1.0)
+    features = online_features(WARM_UP_PAYMENT, [], [])
     scorer.top_reasons(to_model_frame([features], scorer.base_columns))
 
 
@@ -80,8 +93,14 @@ def follow_active_version(db: Session = Depends(get_db)):
         return
     state.checked_at = time.monotonic()
     active = active_version_in_db(db)
-    if active and active != get_scorer().version and active in list_versions(get_service_settings().model_name):
+    if not active or active == get_scorer().version:
+        return
+    if active in list_versions(get_service_settings().model_name):
         state.load(active)
+
+
+BUNDLE_FIELDS_SHOWN = ("metrics", "thresholds", "train_days", "protocol", "git_hash", "created_at", "calibration",
+                       "staleness", "feature_columns")
 
 
 def sync_model_versions(db: Session, activated_by: str = "system"):
@@ -89,12 +108,12 @@ def sync_model_versions(db: Session, activated_by: str = "system"):
     exactly one version is marked active (the one that is loaded)."""
     settings = get_service_settings()
     scorer = get_scorer()
-    known = {m.version: m for m in db.scalars(select(ModelVersion).where(ModelVersion.name == settings.model_name))}
+    stored = db.scalars(select(ModelVersion).where(ModelVersion.name == settings.model_name))
+    known = {m.version: m for m in stored}
     for version in list_versions(settings.model_name):
         if version not in known:
             bundle = load_bundle(settings.model_name, version)
-            meta = {k: bundle.get(k) for k in ("metrics", "thresholds", "train_days", "protocol", "git_hash",
-                                               "created_at", "calibration", "staleness", "feature_columns")}
+            meta = {key: bundle.get(key) for key in BUNDLE_FIELDS_SHOWN}
             known[version] = ModelVersion(name=settings.model_name, version=version, meta=meta)
             db.add(known[version])
     active = [m for m in known.values() if m.is_active]
@@ -105,10 +124,6 @@ def sync_model_versions(db: Session, activated_by: str = "system"):
                 m.activated_at, m.activated_by = now(), activated_by
     db.commit()
 
-
-# ---------------------------------------------------------------------------
-# Feature store
-# ---------------------------------------------------------------------------
 
 class SqlHistoryStore:
     """Recipient history from the transactions table (index on name_dest, step)."""
@@ -127,21 +142,22 @@ class SqlHistoryStore:
         query = select(Transaction).where(Transaction.name_dest == destination)
         if before_id is not None:
             query = query.where(Transaction.id < before_id)
-        return list(self.db.scalars(query.order_by(Transaction.id.desc()).limit(limit)))
+        newest_first = query.order_by(Transaction.id.desc()).limit(limit)
+        return list(self.db.scalars(newest_first))
 
 
-# ---------------------------------------------------------------------------
-# Audit
-# ---------------------------------------------------------------------------
+def audit(db: Session, actor: str, role: str, action: str, entity_type: str, entity_id,
+          detail: dict | None = None):
+    db.add(AuditLog(
+        actor=actor,
+        role=role,
+        action=action,
+        entity_type=entity_type,
+        entity_id=str(entity_id),
+        detail=detail or {},
+        request_id=request_id_var.get(),
+    ))
 
-def audit(db: Session, actor: str, role: str, action: str, entity_type: str, entity_id, detail: dict | None = None):
-    db.add(AuditLog(actor=actor, role=role, action=action, entity_type=entity_type, entity_id=str(entity_id),
-                    detail=detail or {}, request_id=request_id_var.get()))
-
-
-# ---------------------------------------------------------------------------
-# Scoring
-# ---------------------------------------------------------------------------
 
 def _reasons(scorer: Scorer, row: pd.DataFrame, scored) -> list[str]:
     """Plain-English reasons for a flagged transaction.
@@ -170,18 +186,19 @@ def evaluate(scorer: Scorer, txns: list[dict], histories: list[tuple[list, list]
     through here. Rows are scored together per day, which gives exactly the
     same numbers as scoring each row alone and is about a hundred times faster.
     """
-    features = [compute_online_features(
-        history_steps=steps, history_amounts=amounts, step=txn["step"], type=txn["type"], amount=txn["amount"],
-        old_balance_origin=txn["oldbalanceOrg"], new_balance_origin=txn["newbalanceOrig"],
-        old_balance_destination=txn["oldbalanceDest"], new_balance_destination=txn["newbalanceDest"],
-    ) for txn, (steps, amounts) in zip(txns, histories, strict=True)]
+    features = []
+    for txn, (steps, amounts) in zip(txns, histories, strict=True):
+        features.append(online_features(txn, steps, amounts))
     frame = to_model_frame(features, scorer.base_columns)
     days = pd.Series([int(txn["step"]) // 24 for txn in txns], index=frame.index)
-    scored = pd.concat([scorer.score_frame(frame.loc[days == day], current_day=int(day)) for day in days.unique()])
-    scored = scored.loc[frame.index]
+    scored_by_day = []
+    for day in days.unique():
+        scored_by_day.append(scorer.score_frame(frame.loc[days == day], current_day=int(day)))
+    scored = pd.concat(scored_by_day).loc[frame.index]
     results = []
     for i in range(len(txns)):
-        row, result = frame.iloc[[i]], scored.iloc[i]
+        row = frame.iloc[[i]]
+        result = scored.iloc[i]
         results.append(Evaluation(features[i], row, result, _reasons(scorer, row, result)))
     return results
 
@@ -202,14 +219,22 @@ def stored_features(features: dict) -> dict:
 def _record(db: Session, scorer: Scorer, row: pd.DataFrame, scored, *, amount: float, features: dict,
             transaction: Transaction | None, actor: str, reasons: list[str], open_case: bool = True) -> Assessment:
     tier = scored["tier"]
-    reasons = stored_reasons(scored, reasons)
+    anomaly_score = float(scored["anomaly_score"]) if "anomaly_score" in scored else None
     assessment = Assessment(
-        id=f"a-{uuid.uuid4().hex[:20]}", transaction_id=transaction.id if transaction else None,
-        model_name=scorer.name, model_version=scorer.version, amount=float(amount),
-        raw_score=float(scored["raw_score"]), fraud_probability=float(scored["fraud_probability"]),
-        anomaly_score=float(scored["anomaly_score"]) if "anomaly_score" in scored else None,
-        tier=tier, supervised_tier=scored["supervised_tier"], fallback_applied=bool(scored["fallback_applied"]),
-        t_review=scorer.t_review, t_block=scorer.t_block, reasons=reasons,
+        id=f"a-{uuid.uuid4().hex[:20]}",
+        transaction_id=transaction.id if transaction else None,
+        model_name=scorer.name,
+        model_version=scorer.version,
+        amount=float(amount),
+        raw_score=float(scored["raw_score"]),
+        fraud_probability=float(scored["fraud_probability"]),
+        anomaly_score=anomaly_score,
+        tier=tier,
+        supervised_tier=scored["supervised_tier"],
+        fallback_applied=bool(scored["fallback_applied"]),
+        t_review=scorer.t_review,
+        t_block=scorer.t_block,
+        reasons=stored_reasons(scored, reasons),
         features=stored_features(features),
     )
     assessment.model_stale = bool(scored["model_stale"])      # not stored: derivable from the model version
@@ -234,31 +259,25 @@ def score_raw(db: Session, txn: dict, *, source: str = "scored", true_label: int
     A REVIEW-tier result opens an analyst case unless ``open_case`` is False
     (the decisions API asks the customer for a one-time code first)."""
     scorer = get_scorer()
-    [result] = evaluate(scorer, [txn], [SqlHistoryStore(db).get(txn["nameDest"])])      # before any database write
+    history = SqlHistoryStore(db).get(txn["nameDest"])
+    [result] = evaluate(scorer, [txn], [history])          # before any database write
     transaction = Transaction(
-        step=txn["step"], type=txn["type"], amount=txn["amount"], name_orig=txn.get("nameOrig"),
-        name_dest=txn["nameDest"], old_balance_orig=txn["oldbalanceOrg"], new_balance_orig=txn["newbalanceOrig"],
-        old_balance_dest=txn["oldbalanceDest"], new_balance_dest=txn["newbalanceDest"],
-        source=source, true_label=true_label,
+        step=txn["step"],
+        type=txn["type"],
+        amount=txn["amount"],
+        name_orig=txn.get("nameOrig"),
+        name_dest=txn["nameDest"],
+        old_balance_orig=txn["oldbalanceOrg"],
+        new_balance_orig=txn["newbalanceOrig"],
+        old_balance_dest=txn["oldbalanceDest"],
+        new_balance_dest=txn["newbalanceDest"],
+        source=source,
+        true_label=true_label,
     )
     db.add(transaction)
     db.flush()
     return _record(db, scorer, result.row, result.scored, amount=txn["amount"], features=result.features,
                    transaction=transaction, actor=actor, reasons=result.reasons, open_case=open_case)
-
-
-def score_features(db: Session, payload: dict, actor: str = "scoring-api") -> Assessment:
-    """Score pre-computed features (the original request format)."""
-    scorer = get_scorer()
-    row_dict = dict(payload)
-    step = row_dict.get("step")
-    hour_source = step if step is not None else now().hour
-    row_dict["hour_sin"], row_dict["hour_cos"] = (float(v) for v in hour_sin_cos(hour_source))
-    row = to_model_frame([row_dict], scorer.base_columns)
-    scored = scorer.score_frame(row, current_day=step // 24 if step is not None else None).iloc[0]
-    features = {c: row_dict[c] for c in scorer.base_columns}
-    return _record(db, scorer, row, scored, amount=payload["amount"], features=features, transaction=None, actor=actor,
-                   reasons=_reasons(scorer, row, scored))
 
 
 def assessment_response(a: Assessment, extra: dict | None = None) -> dict:
@@ -276,10 +295,6 @@ def assessment_response(a: Assessment, extra: dict | None = None) -> dict:
     }
     return {**body, **(extra or {})}
 
-
-# ---------------------------------------------------------------------------
-# KPIs
-# ---------------------------------------------------------------------------
 
 def tier_counts(db: Session, since=None) -> dict:
     query = select(Assessment.tier, func.count()).group_by(Assessment.tier)

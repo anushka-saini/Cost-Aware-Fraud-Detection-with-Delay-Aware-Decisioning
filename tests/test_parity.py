@@ -72,7 +72,7 @@ def test_api_matches_offline_scores_on_held_out_rows(client, replay):
     for index, dest, step, amount in related.itertuples():
         if index in sampled:
             flush()
-            response = client.post("/score/raw", json=_raw_payload(sample.loc[index]))
+            response = client.post("/ops/score", json=_raw_payload(sample.loc[index]))
             assert response.status_code == 200, response.text
             online[index] = response.json()
         else:
@@ -90,12 +90,12 @@ def test_api_matches_offline_scores_on_held_out_rows(client, replay):
     assert len(set(tiers)) >= 2
 
 
-def test_precomputed_feature_endpoint_matches_offline_scores(client, replay):
+def test_explain_on_precomputed_features_matches_offline_scores(client, replay):
     sample, _, offline = replay
     subset = sample.iloc[:: max(1, len(sample) // 100)]
     feature_fields = [c for c in subset.columns if c not in RAW_COLUMNS[2:] + ["day_bucket", "isFraud", "hour_sin", "hour_cos"]]
     for index, row in subset.iterrows():
         payload = {k: (v.item() if hasattr(v, "item") else v) for k, v in row[feature_fields].items()}
-        response = client.post("/score", json=payload)
+        response = client.post("/ops/explain", json=payload)
         assert response.status_code == 200, response.text
         assert abs(response.json()["fraud_probability"] - offline.loc[index, "fraud_probability"]) < TOLERANCE

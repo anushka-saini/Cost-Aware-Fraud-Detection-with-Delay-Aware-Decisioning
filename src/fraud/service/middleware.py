@@ -83,11 +83,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request, call_next):
         path = request.url.path
-        if path in ("/health", "/status"):
+        if path in ("/health", "/ops/status"):
             return await call_next(request)
         client = request.client.host if request.client else "unknown"
         checks = [("all", self.per_minute)]
-        if path == "/auth/login" and request.method == "POST":
+        if path == "/ops/auth/login" and request.method == "POST":
             checks.append(("login", self.login_per_minute))
         for kind, limit in checks:
             if limit <= 0:

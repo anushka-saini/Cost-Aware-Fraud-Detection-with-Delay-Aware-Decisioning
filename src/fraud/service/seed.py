@@ -20,8 +20,10 @@ def seed_history(db: Session) -> int:
     if not path.is_file():
         return 0
     with open(path, newline="", encoding="utf-8") as f:
-        rows = [{"name_dest": r["nameDest"], "step": int(r["step"]), "amount": float(r["amount"]), "source": "history"}
-                for r in csv.DictReader(f)]
+        rows = []
+        for record in csv.DictReader(f):
+            rows.append({"name_dest": record["nameDest"], "step": int(record["step"]),
+                         "amount": float(record["amount"]), "source": "history"})
     db.bulk_insert_mappings(Transaction, rows)
     db.commit()
     return len(rows)

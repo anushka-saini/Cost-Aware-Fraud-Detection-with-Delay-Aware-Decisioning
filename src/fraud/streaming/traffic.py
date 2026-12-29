@@ -13,7 +13,7 @@ import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
-from fraud.service.stream import load_replay
+from fraud.service.replay import load_replay
 from fraud.streaming.broker import Producer
 from fraud.streaming.events import encode
 

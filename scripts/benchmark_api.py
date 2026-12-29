@@ -40,7 +40,7 @@ import numpy as np
 import psutil
 
 from fraud.results import load_metrics, record
-from fraud.service.stream import load_replay
+from fraud.service.replay import load_replay
 
 PORT = 8765
 BASE = f"http://127.0.0.1:{PORT}"
@@ -56,7 +56,7 @@ def percentiles(values_ms):
 def post(client, row):
     payload = {k: v for k, v in row.items() if k != "actual_fraud"}
     start = time.perf_counter()
-    response = client.post("/score/raw", json=payload)
+    response = client.post("/ops/score", json=payload)
     elapsed = (time.perf_counter() - start) * 1000
     response.raise_for_status()
     return elapsed, response.json()["tier"]

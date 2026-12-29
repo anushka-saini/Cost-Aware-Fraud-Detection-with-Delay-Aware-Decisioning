@@ -6,7 +6,7 @@
 #
 # After the first start, changes are made on the dashboard's Policy page:
 # one admin proposes, a different admin approves, and every version is kept
-# in the database (GET /v1/policy/active.yaml exports the one in force).
+# in the database (GET /ops/policy/active.yaml exports the one in force).
 #
 # The thresholds are the registered model's own (fraud_scorer v3: review at
 # 10^-3.5, block at 0.71). They are shown on the Policy page but cannot be

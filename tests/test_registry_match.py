@@ -40,7 +40,7 @@ def test_api_loads_the_registry_bundle_exactly(client):
 
 
 def test_model_info_reports_the_loaded_version_and_thresholds(client):
-    response = client.get("/model-info")
+    response = client.get("/ops/models/active")
     assert response.status_code == 200, response.text
     body = response.json()
     scorer = get_scorer()

@@ -86,7 +86,7 @@ export default function Batch() {
           <CardBody className="text-[13px] text-secondary">
             Columns: <code className="text-[12px]">{COLUMNS}</code> (nameOrig optional). Add an <code>isFraud</code> or <code>actual_fraud</code> column
             (0 or 1) to see how many frauds the decisions would have stopped. Up to 10,000 rows. Client applications can send the same file to{' '}
-            <code>POST /v1/batch</code> with their API key.
+            <code>POST /ops/batch</code> with their API key.
           </CardBody>
         </Card>
         {latest && <Summary job={latest} />}

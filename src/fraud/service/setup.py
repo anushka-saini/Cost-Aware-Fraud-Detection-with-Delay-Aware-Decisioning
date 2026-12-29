@@ -25,9 +25,12 @@ def prepare_database() -> dict:
     with database.SessionLocal() as session:
         ensure_default_users(session)
         sync_model_versions(session)
-        return {"policy_created": ensure_default_policy(session), "demo_client_created": ensure_demo_client(session),
-                "history_rows_seeded": seed_history(session),
-                "drift_reports_imported": import_drift_reports(session)}
+        return {
+            "policy_created": ensure_default_policy(session),
+            "demo_client_created": ensure_demo_client(session),
+            "history_rows_seeded": seed_history(session),
+            "drift_reports_imported": import_drift_reports(session),
+        }
 
 
 if __name__ == "__main__":

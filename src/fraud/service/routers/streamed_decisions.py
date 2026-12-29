@@ -1,9 +1,9 @@
-"""Company traffic: the decisions the streaming workers stored.
+"""Company traffic: the decisions the streaming workers stored, /ops/stream.
 
 The sink worker (python -m fraud.streaming sink) writes every streamed
 decision to stream_decisions; the dashboard's live feed polls these two
-endpoints. WS /stream (service/stream.py) is the demo replay used where no
-broker runs.
+endpoints. WS /ops/stream (routers/replay_feed.py) is the demo replay used
+where no broker runs.
 """
 
 from collections import Counter
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from fraud.service.db import StreamDecision, Transaction, get_db, now
 from fraud.service.security import any_user
 
-router = APIRouter(prefix="/stream", tags=["streaming"], dependencies=[Depends(any_user)])
+router = APIRouter(prefix="/ops/stream", tags=["streaming"], dependencies=[Depends(any_user)])
 
 # Traffic counts as live while the newest decision is at most this old.
 ACTIVE_SECONDS = 30

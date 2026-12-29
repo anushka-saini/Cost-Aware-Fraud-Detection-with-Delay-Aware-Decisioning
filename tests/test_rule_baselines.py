@@ -60,7 +60,7 @@ def test_model_lab_rule_baselines_come_from_metrics_json(client, analyst):
     section = load_metrics().get("rule_baselines")
     if section is None:
         pytest.skip("scripts/rule_baselines.py has not been run")
-    rules = client.get("/results/model_comparison", headers=analyst).json()["rules"]
+    rules = client.get("/ops/results/model_comparison", headers=analyst).json()["rules"]
     assert rules["best_rule"] == section["best_rule"]
     assert rules["rules"] == section["rules"]
     assert rules["v3"]["days_14_16"]["total_cost"] == load_metrics()["final_test"]["v3"]["operating_point"]["total_cost"]

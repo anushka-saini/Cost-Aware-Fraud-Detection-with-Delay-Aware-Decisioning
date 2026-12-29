@@ -1,14 +1,13 @@
-"""Live feed: replay held-out transactions through the scoring path.
+"""Demo replay for the live feed: WS /ops/stream.
 
-``WS /stream`` reads api/data/replay.csv (built by scripts/build_demo_data.py)
-in time order, scores each transaction exactly as POST /score/raw would,
-stores it, and pushes the result to the client. Cases created along the way
-appear in the review queue.
+Reads the held-out replay rows in time order, scores each one exactly as
+POST /ops/score would, stores it, and pushes the result to the browser. Cases
+created along the way appear in the review queue. This is the live feed
+where no broker runs (the public demo); with Docker the feed shows the
+streaming pipeline's decisions instead (routers/streamed_decisions.py).
 """
 
 import asyncio
-import csv
-from pathlib import Path
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
@@ -16,33 +15,27 @@ from sqlalchemy import func, select
 
 from fraud.service.core import assessment_response, score_raw
 from fraud.service.db import SessionLocal, Transaction
+from fraud.service.replay import load_replay
 from fraud.service.security import ROLES, user_from_token
-from fraud.service.settings import get_service_settings
 
 router = APIRouter()
-RAW_FLOATS = ["amount", "oldbalanceOrg", "newbalanceOrig", "oldbalanceDest", "newbalanceDest"]
-
-
-def load_replay(path=None) -> list[dict]:
-    path = Path(path or get_service_settings().replay_path)
-    if not path.is_file():
-        return []
-    rows = []
-    with open(path, newline="", encoding="utf-8") as f:
-        for r in csv.DictReader(f):
-            row = {"step": int(r["step"]), "type": r["type"], "nameOrig": r["nameOrig"], "nameDest": r["nameDest"],
-                   **{k: float(r[k]) for k in RAW_FLOATS}, "actual_fraud": int(r["actual_fraud"])}
-            rows.append(row)
-    return rows
 
 
 def _score_one(row: dict) -> dict:
     txn = {k: v for k, v in row.items() if k != "actual_fraud"}
     with SessionLocal() as db:
         assessment = score_raw(db, txn, source="stream", true_label=row["actual_fraud"], actor="stream-replay")
-        return {**assessment_response(assessment), "transaction_id": assessment.transaction_id, "amount": txn["amount"],
-                "type": txn["type"], "step": txn["step"], "name_orig": txn["nameOrig"], "name_dest": txn["nameDest"],
-                "actual_fraud": row["actual_fraud"], "created_at": assessment.created_at.isoformat()}
+        return {
+            **assessment_response(assessment),
+            "transaction_id": assessment.transaction_id,
+            "amount": txn["amount"],
+            "type": txn["type"],
+            "step": txn["step"],
+            "name_orig": txn["nameOrig"],
+            "name_dest": txn["nameDest"],
+            "actual_fraud": row["actual_fraud"],
+            "created_at": assessment.created_at.isoformat(),
+        }
 
 
 def _already_streamed() -> int:
@@ -50,7 +43,7 @@ def _already_streamed() -> int:
         return db.scalar(select(func.count()).select_from(Transaction).where(Transaction.source == "stream")) or 0
 
 
-@router.websocket("/stream")
+@router.websocket("/ops/stream")
 async def stream(websocket: WebSocket, token: str = "", speed: float = 5.0, limit: int = 0, restart: bool = False):
     """Query parameters: ``token`` (JWT), ``speed`` (transactions per second,
     0.2 to 200), ``limit`` (stop after this many; 0 = all), ``restart``

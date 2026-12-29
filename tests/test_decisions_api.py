@@ -55,8 +55,6 @@ def count(table) -> int:
         return s.scalar(select(func.count()).select_from(table))
 
 
-# --- keys and request checks --------------------------------------------------------------------
-
 def test_decisions_need_a_valid_api_key(client):
     body = payment("ALLOW")
     assert client.post("/v1/decisions", json=body, headers={"Idempotency-Key": "a"}).status_code == 401
@@ -73,8 +71,6 @@ def test_client_id_must_match_the_key(client):
     assert decide(client, {**payment("ALLOW"), "client_id": "someone-else"}).status_code == 403
     assert decide(client, {**payment("ALLOW"), "client_id": "demo-payments-app"}).status_code == 201
 
-
-# --- decisions ------------------------------------------------------------------------------------
 
 def test_an_approved_payment_has_the_full_answer(client):
     response = decide(client, {**payment("ALLOW"), "client_reference": "order-17"})
@@ -117,7 +113,7 @@ def test_a_retry_with_the_same_key_returns_the_stored_answer(client):
 
 
 def test_keys_belong_to_one_client(client, admin):
-    other = client.post("/v1/clients", json={"name": "other-app"}, headers=admin).json()["api_key"]
+    other = client.post("/ops/api-keys", json={"name": "other-app"}, headers=admin).json()["api_key"]
     body = payment("ALLOW")
     mine = decide(client, body, key="shared-key").json()
     theirs = client.post("/v1/decisions", json=body, headers={"X-API-Key": other, "Idempotency-Key": "shared-key"})
@@ -127,11 +123,11 @@ def test_keys_belong_to_one_client(client, admin):
 
 def test_rules_make_a_decision_stricter(client, admin, approver):
     body = payment("ALLOW")
-    policy = client.get("/v1/policy", headers=admin).json()["active"]["policy"]
+    policy = client.get("/ops/policy", headers=admin).json()["active"]["policy"]
     policy["lists"]["blocked_recipients"] = [body["transaction"]["nameDest"]]
-    version = client.post("/v1/policy/proposals", json={"policy": policy, "summary": "block a mule account"},
+    version = client.post("/ops/policy/proposals", json={"policy": policy, "summary": "block a mule account"},
                           headers=admin).json()["version"]
-    client.post(f"/v1/policy/proposals/{version}/approve", json={"note": "checked"}, headers=approver)
+    client.post(f"/ops/policy/proposals/{version}/approve", json={"note": "checked"}, headers=approver)
 
     result = decide(client, body).json()
     assert result["decision"] == "BLOCK" and result["model"]["tier"] == "ALLOW" and result["policy_version"] == version
@@ -149,8 +145,6 @@ def test_a_large_transfer_to_a_new_recipient_is_stepped_up(client):
     assert result["decision"] in ("STEP_UP", "BLOCK")
 
 
-# --- step-up --------------------------------------------------------------------------------------
-
 def test_the_right_code_approves_and_records_a_label(client, analyst):
     request = payment("REVIEW")
     body = decide(client, request).json()
@@ -167,7 +161,7 @@ def test_the_right_code_approves_and_records_a_label(client, analyst):
 
     view = client.get(f"/v1/decisions/{body['decision_id']}", headers=KEY).json()
     assert view["status"] == "verified" and view["step_up"]["status"] == "passed" and "simulated_code" in view["step_up"]
-    labels = client.get("/labels", headers=analyst).json()["rows"]
+    labels = client.get("/ops/labels", headers=analyst).json()["rows"]
     assert [(r["is_fraud"], r["source"]) for r in labels] == [(False, "customer")]
 
 
@@ -180,9 +174,9 @@ def test_three_wrong_codes_hold_the_payment_for_an_analyst(client, analyst):
     failed = client.post(url, json={"code": wrong}, headers=KEY).json()
     assert failed["result"] == "failed" and failed["final_decision"] == "BLOCK" and failed["case_id"]
 
-    case = client.get(f"/cases/{failed['case_id']}", headers=analyst).json()
+    case = client.get(f"/ops/cases/{failed['case_id']}", headers=analyst).json()
     assert case["status"] == "open" and "3 wrong codes" in case["notes"][0]["note"]
-    client.post(f"/cases/{failed['case_id']}/decision", json={"action": "approve", "note": "customer called in"},
+    client.post(f"/ops/cases/{failed['case_id']}/decision", json={"action": "approve", "note": "customer called in"},
                 headers=analyst)
     view = client.get(f"/v1/decisions/{body['decision_id']}", headers=KEY).json()
     assert view["status"] == "approved_by_analyst" and view["final_decision"] == "APPROVE"
@@ -219,30 +213,28 @@ def test_codes_are_not_revealed_when_turned_off(client, monkeypatch):
     assert "simulated_code" not in body["step_up"]
 
 
-# --- API clients ------------------------------------------------------------------------------------
-
 def test_admins_manage_api_keys(client, admin, analyst):
-    assert client.get("/v1/clients", headers=analyst).status_code == 403
-    created = client.post("/v1/clients", json={"name": "shop-checkout", "rate_limit_per_minute": 100}, headers=admin)
+    assert client.get("/ops/api-keys", headers=analyst).status_code == 403
+    created = client.post("/ops/api-keys", json={"name": "shop-checkout", "rate_limit_per_minute": 100}, headers=admin)
     assert created.status_code == 201
     key = created.json()["api_key"]
-    listed = client.get("/v1/clients", headers=admin).json()["clients"]
+    listed = client.get("/ops/api-keys", headers=admin).json()["clients"]
     assert {c["name"] for c in listed} == {"demo-payments-app", "shop-checkout"}
     assert all("api_key" not in c and "key_hash" not in c for c in listed)
 
     client_id = created.json()["id"]
-    new_key = client.post(f"/v1/clients/{client_id}/rotate", headers=admin).json()["api_key"]
+    new_key = client.post(f"/ops/api-keys/{client_id}/rotate", headers=admin).json()["api_key"]
     body = payment("ALLOW")
     assert client.post("/v1/decisions", json=body, headers={"X-API-Key": key, "Idempotency-Key": "x"}).status_code == 401
     assert client.post("/v1/decisions", json=body, headers={"X-API-Key": new_key, "Idempotency-Key": "x"}).status_code == 201
-    client.post(f"/v1/clients/{client_id}/revoke", headers=admin)
+    client.post(f"/ops/api-keys/{client_id}/revoke", headers=admin)
     assert client.post("/v1/decisions", json=body, headers={"X-API-Key": new_key, "Idempotency-Key": "y"}).status_code == 403
-    actions = {r["action"] for r in client.get("/audit", params={"action": "client."}, headers=admin).json()["rows"]}
+    actions = {r["action"] for r in client.get("/ops/audit", params={"action": "client."}, headers=admin).json()["rows"]}
     assert actions == {"client.create", "client.rotate_key", "client.revoke"}
 
 
 def test_each_client_has_its_own_rate_limit(client, admin):
-    key = client.post("/v1/clients", json={"name": "tiny-app", "rate_limit_per_minute": 2}, headers=admin).json()["api_key"]
+    key = client.post("/ops/api-keys", json={"name": "tiny-app", "rate_limit_per_minute": 2}, headers=admin).json()["api_key"]
     headers = {"X-API-Key": key}
     body = payment("ALLOW")
     responses = [client.post("/v1/decisions", json=body, headers={**headers, "Idempotency-Key": str(i)}) for i in range(3)]
@@ -257,3 +249,12 @@ def test_the_openapi_document_describes_the_decisions_api(client):
     assert {"409", "429"} <= set(operation["responses"])
     assert any(p["name"] == "Idempotency-Key" for p in operation["parameters"])
     assert "APIKeyHeader" in spec["components"]["securitySchemes"]
+
+
+def test_v1_holds_only_the_payment_decision_endpoints(client):
+    paths = client.get("/openapi.json").json()["paths"]
+    v1 = {(method.upper(), path) for path, ops in paths.items() if path.startswith("/v1") for method in ops}
+    assert v1 == {("POST", "/v1/decisions"), ("GET", "/v1/decisions/{decision_id}"),
+                  ("POST", "/v1/decisions/{decision_id}/verify")}
+    elsewhere = [path for path in paths if not path.startswith(("/v1/", "/ops/"))]
+    assert elsewhere == ["/health"]

@@ -18,8 +18,8 @@ from sqlalchemy.orm import sessionmaker
 
 from fraud.service import db as database
 from fraud.service.policy import clear_cache, ensure_default_policy
+from fraud.service.replay import load_replay
 from fraud.service.settings import DEMO_API_KEY
-from fraud.service.stream import load_replay
 from fraud.streaming import scoring
 from fraud.streaming.broker import MemoryBroker
 from fraud.streaming.events import InvalidMessage, encode, parse_transaction
@@ -145,14 +145,14 @@ def test_a_step_up_outcome_depends_on_the_simulated_customer():
 def test_the_scoring_worker_decides_exactly_like_the_decisions_api(client, admin, approver):
     rows = load_replay()[:ROWS]
     # A policy that makes rules matter: one recipient blocked, the whole-balance rule on.
-    policy = client.get("/v1/policy", headers=admin).json()["active"]["policy"]
+    policy = client.get("/ops/policy", headers=admin).json()["active"]["policy"]
     policy["lists"]["blocked_recipients"] = [rows[3]["nameDest"]]
     for rule in policy["rules"]:
         if rule["id"] == "whole_balance_drained":
             rule["enabled"] = True
-    version = client.post("/v1/policy/proposals", json={"policy": policy, "summary": "parity check"},
+    version = client.post("/ops/policy/proposals", json={"policy": policy, "summary": "parity check"},
                           headers=admin).json()["version"]
-    assert client.post(f"/v1/policy/proposals/{version}/approve", json={"note": "parity check"},
+    assert client.post(f"/ops/policy/proposals/{version}/approve", json={"note": "parity check"},
                        headers=approver).status_code == 200
     clear_cache()
 
@@ -342,16 +342,16 @@ def test_the_live_feed_reads_streamed_decisions_from_the_database(client, analys
     load(broker, items)
     run_pipeline(broker, database.SessionLocal)
 
-    assert client.get("/stream/decisions").status_code == 401
-    page = client.get("/stream/decisions", params={"limit": 10}, headers=analyst).json()
+    assert client.get("/ops/stream/decisions").status_code == 401
+    page = client.get("/ops/stream/decisions", params={"limit": 10}, headers=analyst).json()
     ids = [d["id"] for d in page["decisions"]]
     assert len(ids) == 10 and ids == sorted(ids, reverse=True) and page["last_id"] == ids[0]
-    newer = client.get("/stream/decisions", params={"after": ids[-1]}, headers=analyst).json()
+    newer = client.get("/ops/stream/decisions", params={"after": ids[-1]}, headers=analyst).json()
     assert [d["id"] for d in newer["decisions"]] == ids[:-1]
-    assert client.get("/stream/decisions", params={"after": ids[0]}, headers=analyst).json() == {"decisions": [],
+    assert client.get("/ops/stream/decisions", params={"after": ids[0]}, headers=analyst).json() == {"decisions": [],
                                                                                                     "last_id": ids[0]}
 
-    summary = client.get("/stream/summary", headers=analyst).json()
+    summary = client.get("/ops/stream/summary", headers=analyst).json()
     assert summary["total"] == 40 and summary["active"]
     window = summary["window"]
     assert window["decisions"] == 40 and sum(window["by_decision"].values()) == 40

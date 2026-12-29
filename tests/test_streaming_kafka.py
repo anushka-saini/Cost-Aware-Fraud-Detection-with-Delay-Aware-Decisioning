@@ -24,7 +24,7 @@ from fraud.config import PROJECT_ROOT
 from fraud.service import db as database
 from fraud.service.core import sync_model_versions
 from fraud.service.policy import clear_cache, ensure_default_policy
-from fraud.service.stream import load_replay
+from fraud.service.replay import load_replay
 from fraud.streaming.broker import KafkaConsumer, KafkaProducer, ensure_topics
 from fraud.streaming.events import encode, parse_decision
 from fraud.streaming.sink import SinkWorker

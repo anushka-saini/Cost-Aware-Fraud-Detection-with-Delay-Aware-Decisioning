@@ -22,13 +22,9 @@ from fraud.service.middleware import (
     configure_logging,
     logger,
 )
-from fraud.service.reports import router as reports_router
-from fraud.service.routes import router
+from fraud.service.routers import MODEL_ROUTERS, OTHER_ROUTERS
 from fraud.service.settings import check_settings, get_service_settings
 from fraud.service.setup import prepare_database
-from fraud.service.stream import router as stream_router
-from fraud.service.streamed_decisions import router as streamed_decisions_router
-from fraud.service.v1 import router as v1_router
 
 
 def startup():
@@ -55,13 +51,14 @@ def create_app() -> FastAPI:
     settings = get_service_settings()
     configure_logging()
     app = FastAPI(title="Fraud Operations API", version=__version__, lifespan=lifespan,
-                  description="Payment decisions (APPROVE, STEP_UP or BLOCK) for client apps under /v1, and the scoring, "
-                              "review queue, policy, monitoring and model registry behind the operations dashboard.")
+                  description="Payment decisions (APPROVE, STEP_UP or BLOCK) for payment apps under /v1, with an API "
+                              "key. Under /ops: the scoring, review queue, policy, monitoring and model registry behind "
+                              "the operations dashboard.")
 
     app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_minute,
                        login_per_minute=settings.login_attempts_per_minute)
     app.add_middleware(RequestSizeLimitMiddleware, max_bytes=settings.max_request_bytes,
-                       larger={"/v1/batch": settings.batch_max_bytes})
+                       larger={"/ops/batch": settings.batch_max_bytes})
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=True,
                        allow_methods=["*"], allow_headers=["*"], expose_headers=["X-Request-ID"])
     app.add_middleware(SecurityHeadersMiddleware, https_only=settings.environment == "production")
@@ -80,11 +77,10 @@ def create_app() -> FastAPI:
 
     # With several workers, each one follows the active model version in the database.
     # In the public demo, visitors' work is cleared once a day.
-    app.include_router(router, dependencies=[Depends(follow_active_version), Depends(reset_demo_if_due)])
-    app.include_router(v1_router, dependencies=[Depends(follow_active_version), Depends(reset_demo_if_due)])
-    app.include_router(reports_router)
-    app.include_router(stream_router)
-    app.include_router(streamed_decisions_router)
+    for router in MODEL_ROUTERS:
+        app.include_router(router, dependencies=[Depends(follow_active_version), Depends(reset_demo_if_due)])
+    for router in OTHER_ROUTERS:
+        app.include_router(router)
     return app
 
 

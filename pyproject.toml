@@ -38,6 +38,8 @@ research = ["optuna==5.0.0", "xgboost==3.4.1", "catboost==1.2.10", "tabm==0.0.3"
 postgres = ["psycopg[binary]>=3.2"]
 # The streaming workers (python -m fraud.streaming) talk to Redpanda / Kafka.
 streaming = ["confluent-kafka==2.16.2"]
+# The Streamlit backup demo (demos/streamlit_app.py).
+demo = ["streamlit==1.63.0", "plotly==7.1.0", "requests==2.34.2"]
 # Charts in the stage reports (reports/<dataset>/figures). Without it the reports have tables only.
 pipeline = ["matplotlib==3.11.1"]
 
@@ -56,7 +58,7 @@ addopts = "-m 'not reproduction'"
 [tool.ruff]
 line-length = 130
 src = ["src"]
-extend-exclude = ["notebooks", "fraud_env", "dashboard"]
+extend-exclude = ["notebooks", "fraud_env", "dashboard", "archive"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

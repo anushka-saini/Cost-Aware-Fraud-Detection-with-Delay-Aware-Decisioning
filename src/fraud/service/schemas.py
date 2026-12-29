@@ -13,11 +13,11 @@ class LoginRequest(BaseModel):
 
 
 class FeatureTransaction(BaseModel):
-    """Pre-computed features (the original request format, still accepted).
+    """Model features typed in by hand, for POST /ops/explain.
 
-    Prefer /score/raw, where the service derives the recipient-history
-    features itself. ``step`` is the hour index of the transaction; when it is
-    missing the current hour is used.
+    POST /ops/score takes a raw transaction instead and derives the
+    recipient-history features itself. ``step`` is the hour index of the
+    transaction; when it is missing the current hour is used.
     """
     amount: float
     origin_balance_error: float
@@ -102,8 +102,6 @@ class RollbackRequest(BaseModel):
     version: str | None = Field(default=None, description="Version to activate; defaults to the previous one")
     reason: str = Field(min_length=3, max_length=2000)
 
-
-# --- decisions API (/v1) ---------------------------------------------------
 
 class DecisionRequest(BaseModel):
     """A payment about to be made. The client is the owner of the API key."""
