@@ -21,7 +21,7 @@
 x-app: &app
   build:
     context: .
-    dockerfile: api/Dockerfile
+    dockerfile: Dockerfile
   image: fraud-detection-app
   environment: &app-env
     FRAUD_DATABASE_URL: postgresql+psycopg://fraud:${POSTGRES_PASSWORD:-fraud-dev-password}@db:5432/fraud

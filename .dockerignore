@@ -1,5 +1,6 @@
 fraud_env/
-data/
+data/*
+!data/demo/
 models/runs/
 models/*.pkl
 models/*.joblib

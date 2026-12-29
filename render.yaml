@@ -7,7 +7,7 @@ services:
     name: fraud-api
     runtime: docker
     plan: free
-    dockerfilePath: ./api/Dockerfile
+    dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
     envVars:
@@ -22,7 +22,7 @@ services:
           name: fraud-db
           property: connectionString
       - key: FRAUD_CORS_ORIGINS
-        sync: false                  # you enter the dashboard's address (part 3 of DEPLOY.md)
+        sync: false                  # you enter the dashboard's address (section 3 of DEPLOY.md)
       - key: FRAUD_RATE_LIMIT_PER_MINUTE
         value: "300"
       - key: WEB_CONCURRENCY

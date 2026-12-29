@@ -1,6 +1,6 @@
 # Build from the project root:
 #
-#     docker build -f api/Dockerfile -t fraud-api .
+#     docker build -t fraud-api .
 #
 FROM python:3.12-slim
 
@@ -25,11 +25,12 @@ COPY migrations ./migrations
 # The dataset configs: fraud.data reads PaySim's split and costs from configs/paysim.yaml.
 COPY configs ./configs
 COPY models/registry ./models/registry
-COPY api ./api
+COPY api/data ./api/data
 COPY results ./results
 # The stage reports and figures for the dashboard's Reports page.
 COPY reports ./reports
-COPY demo_sample.csv ./
+COPY data/demo ./data/demo
+COPY models/legacy/validation_metrics.json ./models/legacy/
 
 # The package is installed, so point it back at /app for data and results.
 ENV FRAUD_PROJECT_ROOT=/app \
