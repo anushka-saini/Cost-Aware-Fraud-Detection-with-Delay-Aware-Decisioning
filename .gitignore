@@ -13,7 +13,9 @@ models/*.pkl
 models/*.joblib
 models/*.json
 models/runs/
-# models/registry/ is tracked: the service needs a registered bundle to start
+# models/registry/ is tracked: the service needs a registered bundle to start.
+# The IEEE-CIS bundle is not: Kaggle's rules forbid redistributing anything built from that data.
+models/registry/*/ieee_cis/
 
 .ipynb_checkpoints/
 
@@ -37,3 +39,4 @@ dashboard/.vite/
 # CatBoost training logs
 catboost_info/
 dashboard/*.tsbuildinfo
+results/**/*.log
