@@ -154,7 +154,7 @@ Work down this list. Do not debug in front of the audience.
 
 1. **The dashboard shows "Could not reach the API".** The API terminal has stopped. Restart it with `uvicorn fraud.service.app:app --port 8000` and refresh. It takes about ten seconds.
 2. **The live feed will not connect, but other pages work.** Skip the feed. The review queue already holds cases from your warm-up run; go straight to a case.
-3. **The dashboard will not load at all.** Run `streamlit run app.py` and use the scenario buttons: the same five transactions as the Explainability page. Then switch to the screenshots.
+3. **The dashboard will not load at all.** Run `streamlit run demos/streamlit_app.py` and use the scenario buttons: the same five transactions as the Explainability page. Then switch to the screenshots.
 4. **Nothing runs.** Present from `docs/screenshots/`, in this order: `02-overview`, `03-live-feed`, `05-case-detail`, `13-explainability`, `06-threshold-simulator`, `08-model-lab`. The same script works over the screenshots.
 
 Keep `docs/screenshots/` open in a second window before you start, so the fallback is one Alt-Tab away.

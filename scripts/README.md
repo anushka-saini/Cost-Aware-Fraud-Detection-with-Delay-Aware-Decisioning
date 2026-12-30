@@ -32,5 +32,6 @@ recorded, using the stage code, and checks them to within 1e-6
 |---|---|
 | `retrain.py` | scheduled retraining for the API |
 | `benchmark_api.py`, `smoke_test.py` | API latency and smoke test |
-| `make_demo_sample.py`, `build_demo_data.py`, `build_simulator_data.py` | demo data for the dashboard |
+| `start_api.sh` | starts the API in its container: migrations, the one-time setup, then the workers |
+| `make_demo_sample.py`, `build_demo_data.py`, `build_simulator_data.py` | demo data: `data/demo/demo_sample.csv` for the Streamlit demo, `api/data/` for the replay, `results/simulator/` for the threshold simulator |
 | `record_deployment.py` | records a deployment in the metrics file |
