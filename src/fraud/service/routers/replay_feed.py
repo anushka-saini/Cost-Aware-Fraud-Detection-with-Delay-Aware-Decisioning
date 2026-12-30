@@ -17,8 +17,14 @@ from fraud.service.core import assessment_response, score_raw
 from fraud.service.db import SessionLocal, Transaction
 from fraud.service.replay import load_replay
 from fraud.service.security import ROLES, user_from_token
+from fraud.service.settings import get_service_settings
 
 router = APIRouter()
+BUSY = "The live replay is busy with other visitors. Try again in a minute."
+
+# Replays running in this worker. The event loop runs one coroutine at a time,
+# so a plain counter is enough.
+_open_streams = 0
 
 
 def _score_one(row: dict) -> dict:
@@ -46,8 +52,10 @@ def _already_streamed() -> int:
 @router.websocket("/ops/stream")
 async def stream(websocket: WebSocket, token: str = "", speed: float = 5.0, limit: int = 0, restart: bool = False):
     """Query parameters: ``token`` (JWT), ``speed`` (transactions per second,
-    0.2 to 200), ``limit`` (stop after this many; 0 = all), ``restart``
-    (replay from the first row even if some were already streamed)."""
+    0.2 up to FRAUD_REPLAY_MAX_SPEED, 200 by default), ``limit`` (stop after
+    this many; 0 = all), ``restart`` (replay from the first row even if some
+    were already streamed)."""
+    global _open_streams
     await websocket.accept()
     try:
         with SessionLocal() as db:
@@ -63,11 +71,17 @@ async def stream(websocket: WebSocket, token: str = "", speed: float = 5.0, limi
         await websocket.send_json({"event": "error", "detail": "No replay data. Run scripts/build_demo_data.py"})
         await websocket.close()
         return
-    offset = 0 if restart else (await run_in_threadpool(_already_streamed)) % len(rows)
-    speed = min(max(speed, 0.2), 200.0)
-    await websocket.send_json({"event": "start", "total": len(rows), "offset": offset, "speed": speed})
-    sent = 0
+    settings = get_service_settings()
+    if settings.replay_max_streams and _open_streams >= settings.replay_max_streams:
+        await websocket.send_json({"event": "error", "detail": BUSY})
+        await websocket.close()
+        return
+    _open_streams += 1
     try:
+        offset = 0 if restart else (await run_in_threadpool(_already_streamed)) % len(rows)
+        speed = min(max(speed, 0.2), settings.replay_max_speed)
+        await websocket.send_json({"event": "start", "total": len(rows), "offset": offset, "speed": speed})
+        sent = 0
         for row in rows[offset:]:
             if limit and sent >= limit:
                 break
@@ -79,3 +93,5 @@ async def stream(websocket: WebSocket, token: str = "", speed: float = 5.0, limi
         await websocket.close()
     except WebSocketDisconnect:
         return
+    finally:
+        _open_streams -= 1

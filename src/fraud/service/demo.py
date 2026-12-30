@@ -3,9 +3,10 @@
 In demo mode anyone can sign in with the demo accounts. Two things keep that safe:
 
 1. Admin actions that would change production for everyone are refused
-   (``refuse_in_demo``): switching the serving model. Threshold proposals are
-   still accepted, because a proposal is only written to the audit log and
-   never changes the thresholds.
+   (``refuse_in_demo``): switching the serving model, approving or restoring
+   a policy version, and creating, rotating or revoking API keys. Threshold
+   and policy proposals are still accepted, because a proposal never changes
+   what is in force.
 
 2. The demo data is put back to a fresh start once a day
    (``FRAUD_DEMO_RESET_HOURS``, 24 by default). Visitors' work is removed:

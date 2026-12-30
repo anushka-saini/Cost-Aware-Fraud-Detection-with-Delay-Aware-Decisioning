@@ -23,7 +23,7 @@ class ServiceSettings(BaseSettings):
     environment: str = "development"
 
     # Public demo: the login page shows the demo accounts, admin actions that
-    # would change the system for every visitor (model rollback) are off, and
+    # would change the system for every visitor (model, policy, API keys) are off, and
     # visitors' work is cleared every demo_reset_hours (0 turns the reset off).
     # See fraud/service/demo.py.
     demo_mode: bool = False
@@ -56,6 +56,9 @@ class ServiceSettings(BaseSettings):
                          "http://localhost:8501")
     rate_limit_per_minute: int = 1200          # per client address and worker; 0 disables
     login_attempts_per_minute: int = 20        # per client address and worker; 0 disables
+    # The requests that run the model (scoring, explanations, batch files,
+    # policy previews, payment decisions), per client address and worker; 0 disables.
+    scoring_requests_per_minute: int = 0
     max_request_bytes: int = 1_000_000         # larger request bodies are refused (413)
 
     # Decisions API (/v1)
@@ -85,6 +88,10 @@ class ServiceSettings(BaseSettings):
     label_maturity_days: float = 2
     max_label_age_days: float | None = None    # overrides the bundle's fallback limit when set
 
+    # The live feed's demo replay (WS /ops/stream): the fastest a visitor may
+    # replay, and how many replays one worker runs at once (0 = no cap).
+    replay_max_speed: float = 200.0
+    replay_max_streams: int = 0
     replay_path: str = str(PROJECT_ROOT / "api" / "data" / "replay.csv")
     replay_history_path: str = str(PROJECT_ROOT / "api" / "data" / "replay_history.csv")
     simulator_dir: str = str(PROJECT_ROOT / "results" / "simulator")

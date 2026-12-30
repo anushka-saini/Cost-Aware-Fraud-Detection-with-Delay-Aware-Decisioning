@@ -162,6 +162,8 @@ function ReplayFeed({ modeSwitch }: { modeSwitch: ReactNode }) {
   const [fraud, setFraud] = useState({ seen: 0, flagged: 0 })
   const [progress, setProgress] = useState({ position: 0, total: 0 })
   const [speed, setSpeed] = useState(5)
+  // The public demo replays more slowly than asked; the server says how fast.
+  const [servedSpeed, setServedSpeed] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const socket = useRef<WebSocket | null>(null)
   const paused = useRef(false)
@@ -199,6 +201,7 @@ function ReplayFeed({ modeSwitch }: { modeSwitch: ReactNode }) {
       if (event.event === 'start') {
         setStatus('live')
         setProgress({ position: event.offset, total: event.total })
+        setServedSpeed(event.speed < speed ? event.speed : null)
       } else if (event.event === 'transaction') {
         // While paused the server keeps scoring; rows wait here until resumed.
         if (paused.current) buffer.current.push(event)
@@ -278,6 +281,7 @@ function ReplayFeed({ modeSwitch }: { modeSwitch: ReactNode }) {
       </div>
 
       {error && <div className="mb-3"><Note tone="warning">{error}</Note></div>}
+      {servedSpeed !== null && <div className="mb-3"><Note>The public demo replays at most {servedSpeed} per second.</Note></div>}
 
       <Card>
         <div className="flex items-center justify-between border-b px-4 py-2 text-xs text-secondary">

@@ -109,7 +109,10 @@ def test_the_reset_clears_decisions_and_restores_the_starting_policy(demo_on, ad
     policy["lists"]["blocked_recipients"] = ["C_VISITOR"]
     version = demo_on.post("/ops/policy/proposals", json={"policy": policy, "summary": "a visitor's rule"},
                            headers=admin).json()["version"]
+    # Visitors cannot put a policy in force, so the approval is made with demo mode off.
+    get_service_settings().demo_mode = False
     demo_on.post(f"/ops/policy/proposals/{version}/approve", json={"note": "approved"}, headers=approver)
+    get_service_settings().demo_mode = True
     txn = {"step": 350, "type": "PAYMENT", "amount": 10.0, "nameDest": "C_VISITOR", "oldbalanceOrg": 100.0,
            "newbalanceOrig": 90.0, "oldbalanceDest": 0.0, "newbalanceDest": 0.0}
     assert demo_on.post("/v1/decisions", json={"transaction": txn},
@@ -127,6 +130,51 @@ def test_api_keys_cannot_be_changed_in_the_demo(demo_on, admin):
     assert demo_on.post("/ops/api-keys", json={"name": "visitor-app"}, headers=admin).status_code == 403
     assert demo_on.post("/ops/api-keys/1/revoke", headers=admin).status_code == 403
     assert demo_on.post("/ops/api-keys/1/rotate", headers=admin).status_code == 403
+
+
+def test_visitors_can_propose_a_policy_but_not_put_one_in_force(demo_on, admin, approver):
+    policy = demo_on.get("/ops/policy", headers=admin).json()["active"]["policy"]
+    policy["lists"]["blocked_recipients"] = ["C_VISITOR"]
+    proposed = demo_on.post("/ops/policy/proposals", json={"policy": policy, "summary": "a visitor's rule"},
+                            headers=admin)
+    assert proposed.status_code == 201
+    version = proposed.json()["version"]
+
+    approved = demo_on.post(f"/ops/policy/proposals/{version}/approve", json={"note": "fine"}, headers=approver)
+    assert approved.status_code == 403
+    restored = demo_on.post("/ops/policy/rollback", json={"version": 1, "reason": "a visitor tries"}, headers=admin)
+    assert restored.status_code == 403
+    rejected = demo_on.post(f"/ops/policy/proposals/{version}/reject", json={"note": "not now"}, headers=approver)
+    assert rejected.status_code == 200
+
+    state = demo_on.get("/ops/policy", headers=admin).json()
+    assert state["active"]["version"] == 1
+    assert state["pending"] == []
+
+
+def test_the_replay_is_capped_in_speed_and_in_open_streams(demo_on, analyst, tmp_path, monkeypatch):
+    from fraud.service.routers import replay_feed
+
+    replay = tmp_path / "replay.csv"
+    replay.write_text(
+        "step,type,nameOrig,nameDest,amount,oldbalanceOrg,newbalanceOrig,oldbalanceDest,newbalanceDest,actual_fraud\n"
+        "340,PAYMENT,C1,M1,12.5,5000,4987.5,0,0,0\n", encoding="utf-8")
+    original = replay_feed.load_replay
+    monkeypatch.setattr(replay_feed, "load_replay", lambda path=None: original(replay))
+    monkeypatch.setattr(get_service_settings(), "replay_max_speed", 20.0)
+    monkeypatch.setattr(get_service_settings(), "replay_max_streams", 1)
+    token = analyst["Authorization"].split()[1]
+
+    with demo_on.websocket_connect(f"/ops/stream?token={token}&speed=60&restart=true") as ws:
+        assert ws.receive_json()["speed"] == 20.0
+        with demo_on.websocket_connect(f"/ops/stream?token={token}&restart=true") as second:
+            assert second.receive_json() == {"event": "error", "detail": replay_feed.BUSY}
+        assert ws.receive_json()["event"] == "transaction"
+        assert ws.receive_json() == {"event": "end", "sent": 1}
+
+    # The finished replay no longer counts, so the next one may start.
+    with demo_on.websocket_connect(f"/ops/stream?token={token}&restart=true") as ws:
+        assert ws.receive_json()["event"] == "start"
 
 def test_no_reset_outside_demo_mode(client):
     assert get_service_settings().demo_mode is False

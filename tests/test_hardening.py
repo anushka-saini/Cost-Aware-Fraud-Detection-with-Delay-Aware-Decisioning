@@ -54,6 +54,26 @@ def test_login_attempts_have_their_own_limit():
     assert codes == [200, 200, 429]
 
 
+def test_requests_that_run_the_model_have_their_own_limit():
+    app = FastAPI()
+
+    @app.post("/ops/score")
+    def score():
+        return {"ok": True}
+
+    @app.post("/ops/cases/1/notes")
+    def note():
+        return {"ok": True}
+
+    app.add_middleware(RateLimitMiddleware, per_minute=100, scoring_per_minute=2)
+    client = TestClient(app)
+    scores = [client.post("/ops/score").status_code for _ in range(3)]
+    assert scores == [200, 200, 429]
+    assert client.post("/ops/score").json()["detail"].startswith("Too many scoring requests")
+    # Other requests only count against the general limit.
+    assert client.post("/ops/cases/1/notes").status_code == 200
+
+
 @needs_model
 def test_security_headers_on_every_response(client):
     response = client.get("/health")

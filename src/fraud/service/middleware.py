@@ -56,19 +56,30 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         return response
 
 
+# POST requests that run the model.
+SCORING_PATHS = frozenset({"/ops/score", "/ops/explain", "/ops/batch", "/ops/policy/preview", "/v1/decisions"})
+LIMIT_MESSAGES = {
+    "all": "Rate limit exceeded",
+    "login": "Too many login attempts",
+    "scoring": "Too many scoring requests. Wait a minute and try again.",
+}
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Sliding one-minute window per client address, held in memory.
 
     Login attempts get their own, much smaller limit (against password
-    guessing). Each worker keeps its own counts, so with N workers a client
-    can make up to N times the limit; a shared store (Redis) or the hosting
+    guessing), and so do the requests that run the model, which cost the
+    most. Each worker keeps its own counts, so with N workers a client can
+    make up to N times the limit; a shared store (Redis) or the hosting
     platform's gateway would make it exact.
     """
 
-    def __init__(self, app, per_minute: int, login_per_minute: int = 0):
+    def __init__(self, app, per_minute: int, login_per_minute: int = 0, scoring_per_minute: int = 0):
         super().__init__(app)
         self.per_minute = per_minute
         self.login_per_minute = login_per_minute
+        self.scoring_per_minute = scoring_per_minute
         self.hits: dict[tuple, deque] = defaultdict(deque)
 
     def too_many(self, key, limit):
@@ -87,14 +98,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         client = request.client.host if request.client else "unknown"
         checks = [("all", self.per_minute)]
-        if path == "/ops/auth/login" and request.method == "POST":
+        if request.method == "POST" and path == "/ops/auth/login":
             checks.append(("login", self.login_per_minute))
+        if request.method == "POST" and path in SCORING_PATHS:
+            checks.append(("scoring", self.scoring_per_minute))
         for kind, limit in checks:
             if limit <= 0:
                 continue
             wait = self.too_many((client, kind), limit)
             if wait is not None:
-                detail = "Too many login attempts" if kind == "login" else "Rate limit exceeded"
+                detail = LIMIT_MESSAGES[kind]
                 return JSONResponse(status_code=429, content={"detail": detail}, headers={"Retry-After": str(wait)})
         return await call_next(request)
 

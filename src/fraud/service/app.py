@@ -56,7 +56,8 @@ def create_app() -> FastAPI:
                               "the operations dashboard.")
 
     app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_minute,
-                       login_per_minute=settings.login_attempts_per_minute)
+                       login_per_minute=settings.login_attempts_per_minute,
+                       scoring_per_minute=settings.scoring_requests_per_minute)
     app.add_middleware(RequestSizeLimitMiddleware, max_bytes=settings.max_request_bytes,
                        larger={"/ops/batch": settings.batch_max_bytes})
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=True,

@@ -157,6 +157,8 @@ function Proposal({ version, active }: { version: PolicyVersion; active: PolicyV
   const [note, setNote] = useState('')
   const isAdmin = user!.role === 'admin'
   const own = version.proposed_by === user!.username
+  // The public demo refuses to put a policy in force, so the button is off there.
+  const demo = useQuery({ queryKey: ['status'], queryFn: api.status }).data?.demo_mode ?? false
   const review = useMutation({
     mutationFn: (approve: boolean) => (approve ? api.approvePolicy : api.rejectPolicy)(version.version, note),
     onSuccess: (v) => {
@@ -179,10 +181,11 @@ function Proposal({ version, active }: { version: PolicyVersion; active: PolicyV
             <Textarea id={`note-${version.version}`} rows={2} value={note} onChange={(e) => setNote(e.target.value)}
               placeholder={own ? 'Why you are withdrawing it' : 'What you checked'} />
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="primary" disabled={own || note.trim().length < 3 || review.isPending} onClick={() => review.mutate(true)}>Approve and put in force</Button>
+              <Button variant="primary" disabled={demo || own || note.trim().length < 3 || review.isPending} onClick={() => review.mutate(true)}>Approve and put in force</Button>
               <Button disabled={note.trim().length < 3 || review.isPending} onClick={() => review.mutate(false)}>{own ? 'Withdraw' : 'Reject'}</Button>
               {own && <span className="text-xs text-secondary">You proposed this, so a different admin must approve it.</span>}
             </div>
+            {demo && <Note>This is the public demo, so a proposal can be reviewed and rejected but not put in force.</Note>}
           </div>
         )}
       </CardBody>
@@ -262,6 +265,7 @@ function History({ active }: { active: PolicyVersion }) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const versions = useQuery({ queryKey: ['policy-versions'], queryFn: api.policyVersions })
+  const demo = useQuery({ queryKey: ['status'], queryFn: api.status }).data?.demo_mode ?? false
   const [reason, setReason] = useState('')
   const [target, setTarget] = useState<number | null>(null)
   const restore = useMutation({
@@ -291,7 +295,7 @@ function History({ active }: { active: PolicyVersion }) {
                     <Td className="whitespace-nowrap">{v.proposed_by}<div className="text-[11px] text-muted">{fmt.time(v.proposed_at)}</div></Td>
                     <Td className="whitespace-nowrap">{v.reviewed_by ?? '–'}{v.review_note && <div className="max-w-56 truncate text-[11px] text-muted" title={v.review_note}>{v.review_note}</div>}</Td>
                     <Td>
-                      {user!.role === 'admin' && v.status === 'superseded' && v.version !== active.version && (
+                      {user!.role === 'admin' && !demo && v.status === 'superseded' && v.version !== active.version && (
                         <Button size="sm" onClick={() => setTarget(v.version)}><RotateCcw className="h-3.5 w-3.5" />Restore</Button>
                       )}
                     </Td>

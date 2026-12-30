@@ -9,6 +9,7 @@ from fraud.service import schemas
 from fraud.service.core import get_scorer
 from fraud.service.db import PolicyVersion, User, get_db
 from fraud.service.decision_rules import FIELDS, OPERATORS, RULE_ACTIONS
+from fraud.service.demo import refuse_in_demo
 from fraud.service.policy import (
     active_version,
     approve,
@@ -76,6 +77,7 @@ def propose_policy(body: schemas.PolicyProposal, db: Session = Depends(get_db), 
 @router.post("/proposals/{version_id}/approve")
 def approve_policy(version_id: int, body: schemas.PolicyReview, db: Session = Depends(get_db),
                    user: User = Depends(admin_only)):
+    refuse_in_demo("Putting a policy change in force")
     return version_row(approve(db, version_id, user, body.note))
 
 
@@ -88,4 +90,5 @@ def reject_policy(version_id: int, body: schemas.PolicyReview, db: Session = Dep
 @router.post("/rollback")
 def rollback_policy(body: schemas.PolicyRollback, db: Session = Depends(get_db), user: User = Depends(admin_only)):
     """Bring back an earlier approved version, at once."""
+    refuse_in_demo("Restoring an earlier policy")
     return version_row(rollback(db, body.version, user, body.reason))

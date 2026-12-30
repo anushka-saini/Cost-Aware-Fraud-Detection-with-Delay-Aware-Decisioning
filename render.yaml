@@ -22,9 +22,18 @@ services:
           name: fraud-db
           property: connectionString
       - key: FRAUD_CORS_ORIGINS
-        sync: false                  # you enter the dashboard's address (section 3 of DEPLOY.md)
+        sync: false                  # the dashboard's and the payments app's addresses (see docs/DEPLOY.md)
+      # Limits for a public demo on 0.1 CPU, per visitor.
       - key: FRAUD_RATE_LIMIT_PER_MINUTE
         value: "300"
+      - key: FRAUD_SCORING_REQUESTS_PER_MINUTE
+        value: "60"
+      - key: FRAUD_REPLAY_MAX_SPEED
+        value: "20"
+      - key: FRAUD_REPLAY_MAX_STREAMS
+        value: "2"
+      - key: FRAUD_BATCH_MAX_ROWS
+        value: "1000"
       - key: WEB_CONCURRENCY
         value: "1"                   # the free plan has 512 MB of memory
 
