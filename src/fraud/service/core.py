@@ -66,9 +66,9 @@ WARM_UP_PAYMENT = {"step": 1, "type": "PAYMENT", "amount": 1.0, "oldbalanceOrg":
 
 
 def warm_up(scorer: Scorer):
-    """Explain one made-up payment, so SHAP is imported and the explainers
-    are built at startup rather than during the first flagged payment
-    (which then took about ten seconds)."""
+    """Explain one made-up payment, so everything an explanation needs is
+    loaded at startup rather than during the first flagged payment (which
+    then took about ten seconds). LightGBM bundles do not need shap."""
     features = online_features(WARM_UP_PAYMENT, [], [])
     scorer.top_reasons(to_model_frame([features], scorer.base_columns))
 

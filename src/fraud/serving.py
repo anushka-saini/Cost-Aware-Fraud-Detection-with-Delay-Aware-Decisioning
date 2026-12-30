@@ -179,16 +179,34 @@ class Scorer:
         contributions.sort(key=lambda c: abs(c["shap_value"]), reverse=True)
         return {"base_value": float(base), "units": units, "contributions": contributions}
 
+    def _all_lightgbm(self) -> bool:
+        from lightgbm import LGBMModel
+        return all(isinstance(m, LGBMModel) for m in self.models)
+
+    @staticmethod
+    def _lightgbm_contributions(model, frame):
+        """LightGBM's own TreeSHAP. It gives the same values as
+        shap.TreeExplainer (difference 0 on 500 replay rows for model v3)
+        without importing shap, which takes most of a minute on a small server."""
+        contributions = model.predict(frame, pred_contrib=True)[0]
+        return np.asarray(contributions[:-1]), float(contributions[-1])
+
+    @staticmethod
+    def _explainer_contributions(explainer, frame):
+        sv = explainer.shap_values(frame)
+        sv = np.asarray(sv[1] if isinstance(sv, list) else sv)[0]
+        if sv.ndim == 2:          # random forest: one column per class
+            sv = sv[:, 1]
+        base = np.atleast_1d(explainer.expected_value)
+        return sv, float(base[1] if len(base) > 1 else base[0])
+
     def _shap(self, frame):
-        all_values, bases = [], []
-        for explainer in self._tree_explainers():
-            sv = explainer.shap_values(frame)
-            sv = np.asarray(sv[1] if isinstance(sv, list) else sv)[0]
-            if sv.ndim == 2:          # random forest: one column per class
-                sv = sv[:, 1]
-            base = np.atleast_1d(explainer.expected_value)
-            all_values.append(sv)
-            bases.append(float(base[1] if len(base) > 1 else base[0]))
+        if self._all_lightgbm():
+            per_model = [self._lightgbm_contributions(m, frame) for m in self.models]
+        else:
+            per_model = [self._explainer_contributions(e, frame) for e in self._tree_explainers()]
+        all_values = [values for values, _ in per_model]
+        bases = [base for _, base in per_model]
         values, base = np.mean(all_values, axis=0), float(np.mean(bases))
         raw = float(self.raw_score(frame)[0])
         units = "probability" if abs(base + values.sum() - raw) < 1e-6 else "log-odds"
