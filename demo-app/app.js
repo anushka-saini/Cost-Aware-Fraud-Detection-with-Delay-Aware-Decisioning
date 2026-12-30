@@ -1,8 +1,16 @@
 // Demo wallet: a phone-style payments app that asks the decisions API
 // (POST /v1/decisions) before every payment, and runs the one-time-code
-// check when the answer is STEP_UP. Plain JavaScript, no build step.
+// check when the answer is STEP_UP. Plain JavaScript, no build step
+// (build.mjs only copies it for static hosting).
 
 const config = window.DEMO_CONFIG
+const LOCAL_API = /localhost|127\.0\.0\.1/.test(config.apiUrl)
+// A free hosting plan puts a sleeping API to work again on the first
+// request, which can take up to a minute.
+const STARTING = 'Starting the server, this can take up to a minute.'
+const HEALTH_WAIT_MS = 30000
+const HEALTH_RETRY_MS = 3000
+const HEALTH_GIVE_UP_MS = 300000
 const $ = (id) => document.getElementById(id)
 const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -49,17 +57,42 @@ async function decide(transaction) {
   }
 }
 
+async function health() {
+  try {
+    const response = await fetch(`${config.apiUrl}/health`, { signal: AbortSignal.timeout(HEALTH_WAIT_MS) })
+    return response.ok ? await response.json() : null
+  } catch {
+    return null
+  }
+}
+
+function showStarting() {
+  $('api-state').textContent = 'starting…'
+  $('form-note').textContent = STARTING
+}
+
+// Keeps asking until the API answers, so a sleeping server shows a message
+// instead of an error.
 async function checkApi() {
   const badge = $('api-state')
-  try {
-    const response = await fetch(`${config.apiUrl}/health`)
-    const health = await response.json()
-    badge.textContent = `API up, model ${health.model.version}`
-    badge.className = 'api-state ok'
-  } catch {
-    badge.textContent = 'API not reachable'
-    badge.className = 'api-state down'
+  const startedAt = Date.now()
+  const slow = setTimeout(showStarting, 1500)
+  while (Date.now() - startedAt < HEALTH_GIVE_UP_MS) {
+    const answer = await health()
+    if (answer) {
+      clearTimeout(slow)
+      badge.textContent = `API up, model ${answer.model.version}`
+      badge.className = 'api-state ok'
+      if ($('form-note').textContent === STARTING) $('form-note').textContent = ''
+      return
+    }
+    showStarting()
+    await new Promise((resolve) => setTimeout(resolve, HEALTH_RETRY_MS))
   }
+  clearTimeout(slow)
+  badge.textContent = 'API not reachable'
+  badge.className = 'api-state down'
+  $('form-note').textContent = ''
 }
 
 
@@ -151,10 +184,15 @@ async function send(event) {
     }
   } catch (err) {
     show('screen-send')
-    $('form-note').textContent = err.status === 401 || err.status === 403
-      ? 'The API refused the demo key. Run the API in development or demo mode.'
-      : `Could not reach the API at ${config.apiUrl}. ${err.status ? err.message : 'Is it running?'}`
+    $('form-note').textContent = sendError(err)
   }
+}
+
+function sendError(err) {
+  if (err.status === 401 || err.status === 403) return 'The API refused the demo key. Run the API in development or demo mode.'
+  if (err.status) return `The API answered: ${err.message}`
+  if (LOCAL_API) return `Could not reach the API at ${config.apiUrl}. Is it running?`
+  return 'Could not reach the server. It may still be starting; try again in a minute.'
 }
 
 function startOtp(decision) {

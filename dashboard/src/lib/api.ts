@@ -3,6 +3,10 @@
 // build it with VITE_API_URL=https://your-api.example.com
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '/api'
 const TOKEN_KEY = 'fraud.token'
+const HOSTED = BASE !== '/api'
+const UNREACHABLE = HOSTED
+  ? 'Could not reach the API. It may still be starting; try again in a minute.'
+  : 'Could not reach the API. Is the service running on port 8000?'
 
 export type Tier = 'ALLOW' | 'REVIEW' | 'BLOCK'
 export type Role = 'analyst' | 'admin'
@@ -174,6 +178,17 @@ export interface ResultsSummary {
     concurrent: { clients: number; p50_ms: number; p95_ms: number; requests_per_second: number } }
 }
 
+// True once GET /health answers. A free hosting plan puts a sleeping API
+// to work again on the first request, which can take up to a minute.
+export async function serverAnswers(waitMs: number): Promise<boolean> {
+  try {
+    const response = await fetch(`${BASE}/health`, { signal: AbortSignal.timeout(waitMs) })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public requestId?: string) { super(message) }
 }
@@ -192,7 +207,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     response = await fetch(BASE + path, { ...init, headers })
   } catch {
-    throw new ApiError(0, 'Could not reach the API. Is the service running on port 8000?')
+    throw new ApiError(0, UNREACHABLE)
   }
   if (!response.ok) {
     let detail = `The API returned HTTP ${response.status}.`
@@ -205,7 +220,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
         detail = body.errors.map((e: { field: string; message: string }) => `${e.field}: ${e.message}`).join('; ')
       }
     } catch { /* the Vite proxy answers 502/504 with no JSON when nothing is listening */
-      if (response.status >= 500) detail = 'Could not reach the API. Is the service running on port 8000?'
+      if (response.status >= 500) detail = UNREACHABLE
     }
     if (response.status === 401 && token) {
       setToken(null)
