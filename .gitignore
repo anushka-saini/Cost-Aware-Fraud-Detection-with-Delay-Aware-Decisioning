@@ -31,6 +31,7 @@ htmlcov/
 # Dashboard (React)
 dashboard/node_modules/
 dashboard/dist/
+demo-app/dist/
 dashboard/.vite/
 
 # CatBoost training logs
