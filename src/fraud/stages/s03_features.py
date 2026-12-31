@@ -203,6 +203,9 @@ def run_generic(ctx):
                                                                              "label": config.label_column}),
                      standard[[c for c in ("type",) if c in standard]].rename(columns={"type": "group_type"}),
                      features], axis=1)
+    # The day each sender (card) first appears, for splitting results into cards
+    # seen before a period and cards new in it. It uses every row, so it is never a model input.
+    out["sender_first_day"] = standard.groupby("sender_id", sort=False)["day"].transform("min").to_numpy()
     path = processed_path(config)
     path.parent.mkdir(parents=True, exist_ok=True)
     out.to_parquet(path, index=False)

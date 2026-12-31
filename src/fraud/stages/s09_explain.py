@@ -86,6 +86,14 @@ def group_row(name: str, part: pd.DataFrame, label: str) -> dict:
     }
 
 
+def card_breakdown(config, held: pd.DataFrame, card_spec: dict, label: str) -> list[dict]:
+    """Test rows from cards seen before the test period against cards new in it."""
+    test_start = min(config.days("test"))
+    seen_before = held[card_spec["first_day_column"]] < test_start
+    return [group_row("seen before the test period", held[seen_before], label),
+            group_row("new in the test period", held[~seen_before], label)]
+
+
 def breakdown(ctx, scorer, final_point: dict) -> dict:
     config = ctx.config
     spec = config["explain"]
@@ -93,6 +101,9 @@ def breakdown(ctx, scorer, final_point: dict) -> dict:
     group_spec = spec["groups"]["type"]
     extra = list(group_spec.get("from_one_hot", [])) or [group_spec["column"]]
     features = scorer.feature_columns
+    card_spec = spec["groups"].get("card")
+    if card_spec:
+        extra.append(card_spec["first_day_column"])
     frame = load_frame(config, list(dict.fromkeys([*features, *extra])), ["test"])
     held = frame.copy()
     scored = scorer.score_frame(held[features])
@@ -118,11 +129,14 @@ def breakdown(ctx, scorer, final_point: dict) -> dict:
         row = group_row(q, held[held["quartile"] == q], label)
         by_amount.append({**row, "amount_from": float(edges[i]), "amount_to": float(edges[i + 1])})
     lowest = held[held[label] == 1].sort_values("probability", kind="stable").head(10)
+    card_spec = spec["groups"].get("card")
+    by_card = card_breakdown(config, held, card_spec, label) if card_spec else None
     return {
         "model": {"name": scorer.name, "version": scorer.version, "t_review": scorer.t_review, "t_block": scorer.t_block},
         "days": config.days("test"), "n_rows": int(len(held)), "n_fraud": int(held[label].sum()),
         "check": "totals match the final test exactly",
         "by_type": by_type, "by_amount_quartile": by_amount,
+        **({"by_card": by_card} if by_card else {}),
         "lowest_scored_frauds": [{"group": r["group"], "amount": float(r[amount]), "probability": float(r["probability"]),
                                   "tier": r["tier"]} for _, r in lowest.iterrows()],
     }
@@ -163,6 +177,7 @@ def write_report(ctx, payload):
     headers = ["group", "rows", "fraud", "caught", "fraud let through", "review rate", "block rate", "wrongful blocks"]
     body += ["## Where it catches fraud, and where it fails (test period)", "By type:", table(headers, rows_for(br["by_type"])),
              "By amount quartile (quartiles of all test amounts):", table(headers, rows_for(br["by_amount_quartile"])),
+             *(["By card:", table(headers, rows_for(br["by_card"]))] if br.get("by_card") else []),
              "The frauds it scored lowest:",
              table(["group", "amount", "probability", "tier"],
                    [[r["group"], r["amount"], r["probability"], r["tier"]] for r in br["lowest_scored_frauds"]],

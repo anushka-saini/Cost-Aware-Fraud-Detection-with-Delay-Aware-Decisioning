@@ -65,6 +65,23 @@ def scored(y, raw, probs, amounts, t_review, t_block) -> dict:
             "operating_point": {k: point[k] for k in POINT_KEYS}}
 
 
+def review_cost_sensitivity(review_costs, y, amounts, challenger, incumbent) -> list[dict]:
+    """Total costs of both sides at their approved thresholds, priced with other review costs.
+
+    ``challenger`` and ``incumbent`` are (probabilities, thresholds). The
+    thresholds are not chosen again: this shows how the verdict depends on the
+    price of a review, not what the best policy would be at that price.
+    """
+    rows = []
+    for review_cost in review_costs:
+        sides = [row_costs(y, probs, amounts, t["t_review"], t["t_block"], cost_review=float(review_cost))
+                 for probs, t in (challenger, incumbent)]
+        rows.append({"review_cost": float(review_cost), "challenger_total_cost": float(sides[0].sum()),
+                     "incumbent_total_cost": float(sides[1].sum()),
+                     "challenger_minus_incumbent": paired_cost_difference(sides[0], sides[1])})
+    return rows
+
+
 def evaluate_conditions(conditions, tests) -> tuple[dict, bool]:
     results, ok = {}, True
     for c in conditions:
@@ -178,6 +195,11 @@ def run(ctx):
                             "test": describe(challenger["operating_point"], **counts["test"])},
     }
     payload["rules_on_test"] = rules_payload
+    if spec.get("report_review_costs"):
+        payload["review_cost_sensitivity"] = {
+            "thresholds": "as approved in stage 06; the verdict uses the configured review cost",
+            "rows": review_cost_sensitivity(spec["report_review_costs"], y, amounts, (probs_c, t_c), (probs_i, t_i)),
+        }
 
     out = {"verdict": verdict}
     if config.frozen:
@@ -203,8 +225,8 @@ def write_report(ctx, payload):
 
     def point_row(label, block):
         p = block["operating_point"]
-        return [label, ci(block["pr_auc"], "pr_auc"), p["total_cost"], p["fraud_allowed"], fmt(p["legit_reviewed_pct"], "pct"),
-                p["legit_blocked"]]
+        return [label, ci(block["pr_auc"], "pr_auc"), ci(block["roc_auc"], "roc_auc"), p["total_cost"], p["fraud_allowed"],
+                fmt(p["legit_reviewed_pct"], "pct"), p["legit_blocked"]]
     rows = [point_row(f"{c['model']} (challenger)", c), point_row(f"{name_i} (incumbent)", i)]
     rule_rows = [[r["key"], r["tier"], r["test"]["total_cost"], r["test"]["fraud_allowed"], fmt(r["test"]["recall"], "pct"),
                   fmt(r["test"]["review_rate"], "pct"), fmt(r["test"]["block_rate"], "pct")] for r in payload["rules_on_test"]["rules"]]
@@ -218,8 +240,8 @@ def write_report(ctx, payload):
         f"Test period: {payload['n_rows']:,} rows, {payload['n_fraud']:,} fraud.{frozen_note}",
         "## The rule (written before the test)", f"> {payload['decision_rule']}",
         "## Result",
-        table(["", "PR-AUC [95% CI]", "cost", "fraud let through", "legit reviewed", "wrongful blocks"], rows,
-              ["auto", "auto", "money", "int", "auto", "int"]),
+        table(["", "PR-AUC [95% CI]", "ROC-AUC [95% CI]", "cost", "fraud let through", "legit reviewed", "wrongful blocks"],
+              rows, ["auto", "auto", "auto", "money", "int", "auto", "int"]),
         f"- PR-AUC difference: {diff_ci(t['pr_auc'])}\n- Cost difference: {diff_ci(t['cost'], 'money')}",
         "Conditions: " + ", ".join(f"{k} **{'met' if v else 'not met'}**" for k, v in payload["conditions"].items()) + ".",
         f"**{payload['verdict']}**",
@@ -228,4 +250,13 @@ def write_report(ctx, payload):
         f"For scale: blocking nothing would cost {fmt(payload['baselines']['block_nothing']['total_cost'], 'money')}; "
         f"reviewing everything {fmt(payload['baselines']['review_everything']['total_cost'], 'money')}.",
     ]
+    sensitivity = payload.get("review_cost_sensitivity")
+    if sensitivity:
+        cost_rows = [[r["review_cost"], r["challenger_total_cost"], r["incumbent_total_cost"],
+                      diff_ci(r["challenger_minus_incumbent"], "money")] for r in sensitivity["rows"]]
+        body += ["## Other review costs",
+                 "The same thresholds and transactions, with a review priced differently. The verdict above uses the "
+                 "configured review cost; these rows do not change it.",
+                 table(["review cost", "model cost", "rule cost", "model minus rule [95% CI]"], cost_rows,
+                       ["money", "money", "money", "auto"])]
     ctx.write_report(TITLE, "\n\n".join(body))
