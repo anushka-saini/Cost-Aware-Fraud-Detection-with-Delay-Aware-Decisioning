@@ -1,11 +1,29 @@
 # IEEE-CIS Fraud Detection (Vesta e-commerce transactions).
 #
 # Research mode: the full analysis runs here, with a final test that has
-# never been looked at. The protocol below (periods, folds, check days,
-# costs, final-test rule) is a PROPOSAL until it is approved: stage 02 will
-# not freeze it while protocol_status is "proposed". Review it after the
-# stage 01 audit, change protocol_status to "approved", and only then run
-# stages 02-10.
+# never been looked at. Stage 02 freezes the protocol below (periods, folds,
+# check days, costs, final-test rule) only once protocol_status is "approved".
+#
+# Approved on 29 December 2026, after the stage 01 audit (reports/ieee_cis/01_audit.md):
+#
+# - Periods, costs and the final-test rule as below. The final-test rule uses
+#   review cost 1; cost results are also reported with review costs 5 and 10,
+#   because IEEE-CIS amounts are much smaller than PaySim's.
+# - Vesta's C1-C14 and V1-V339 stay out of the main model: their time windows
+#   are not documented, so they may use later rows. What they would add is
+#   measured once, on the tune period only, and reported as a side note.
+# - Features come from earlier rows only, including shared-entity counts: how
+#   many different cards were seen earlier with the same device, email domain
+#   and address.
+# - The card ID: the stand-in below (card1-card6 + addr1) is compared on the
+#   tune period with card1 + addr1 + (day - D1), the card's first day; the
+#   better one is used.
+# - Models: the rule baseline, logistic regression and LightGBM (CatBoost only
+#   if there is time). ROC-AUC is reported next to PR-AUC.
+# - Results are broken down by product, amount quartile and card seen before
+#   the test period versus new in it.
+# - The model bundle stays out of git and the Docker image; only the summary
+#   numbers in results/ieee_cis/ and reports/ieee_cis/ go into the repository.
 #
 #     fraud run --dataset ieee_cis --stage 01      # audit (safe: no model results)
 #     # review reports/ieee_cis/01_audit.md and this file, approve the protocol
@@ -18,7 +36,7 @@
 name: ieee_cis
 title: IEEE-CIS Fraud Detection (Vesta)
 mode: research
-protocol_status: proposed
+protocol_status: approved
 
 data:
   adapter: ieee_cis
@@ -30,9 +48,14 @@ data:
   licence: "Kaggle competition rules: non-commercial use only, no redistribution"
 
 adapter:
-  # The card proxy used as sender_id: these columns joined. There is no card
-  # number in the data; two cards can share a proxy and one card can have several.
-  sender_id_from: [card1, card2, card3, card4, card5, card6, addr1]
+  # The card proxy used as sender_id. There is no card number in the data; two
+  # cards can share a proxy and one card can have several.
+  # scripts/compare_ieee_cis_inputs.py compared card1-card6 + addr1 with
+  # card1 + addr1 + the card's first day (day - D1) on the tune period
+  # (results/ieee_cis/metrics.json, tune_input_comparisons). The first-day ID
+  # had the higher PR-AUC, though not significantly, so it is used.
+  sender_id_from: [card1, addr1]
+  sender_first_day_from: D1
 
 columns:
   day: day
@@ -42,10 +65,8 @@ columns:
 audit:
   dense_share_of_median: 0.5
 
-# PROPOSED split. TransactionDT is in seconds; day = TransactionDT // 86400.
-# The labelled data is documented to span about six months (days 1-182);
-# stage 01 measures the real range, and these days must be checked against it
-# before the protocol is approved.
+# TransactionDT is in seconds; day = TransactionDT // 86400. Stage 01 found
+# days 1-182, every one dense enough to use.
 periods:
   train: {range: [1, 91]}
   tune: {range: [92, 121]}
@@ -57,7 +78,7 @@ folds:
 # The last week of the calibration period checks what its first three weeks fitted.
 check_days: {range: [145, 151]}
 
-# PROPOSED costs (illustrative, the same as PaySim's): a missed fraud costs
+# Costs (illustrative, the same as PaySim's): a missed fraud costs
 # its amount (TransactionAmt, US dollars), a wrongful block 5, a review 1.
 costs:
   missed_fraud: amount
@@ -83,8 +104,12 @@ features:
   history:
     sender: {windows_hours: [1, 24, 168, 720]}   # the card proxy
   pair_novelty: false            # no recipient in this data
-  passthrough_auto: true         # C*, D*, V*, dist*, id_*, M*, emails, device: numeric as is, the rest as ranks
-  passthrough_exclude: [transaction_id]
+  # How many different cards were seen earlier with the same device, email domain and address.
+  shared_entities: {by: [DeviceInfo, P_emaildomain, addr1]}
+  passthrough_auto: true         # D*, dist*, id_*, M*, card and address codes, emails, device: numeric as is, the rest as ranks
+  # Vesta's C and V columns are left out: their windows are not documented, so
+  # they may use later rows. compare_ieee_cis_inputs.py measures what they would add.
+  passthrough_exclude: [transaction_id, "C[0-9]*", "V[0-9]*"]
   leakage:
     prefix_rows: 200000
     single_feature_alert: 0.95
@@ -119,14 +144,9 @@ models:
   reference: lightgbm
   baseline: logreg
   not_eligible: []
-  stacking:
-    members: [lightgbm, catboost, xgboost]
-    plus_best_of: [mlp]
-  neural: [mlp]
-  net_legit_share: {mlp: 0.3}
-  net_validation_legit_share: 0.25
   pruner_startup_trials: 5
-  run: [logreg, random_forest, lightgbm, catboost, xgboost, mlp]
+  # The approved plan: logistic regression and LightGBM (CatBoost only if there is time).
+  run: [logreg, lightgbm]
   families:
     logreg:
       label: Logistic regression
@@ -204,7 +224,7 @@ decisions:
   threshold_grid: {quantile_candidates: 2000, linear_points: 201, linear_decimals: 4, log_low: 1.0e-7, log_points: 141}
   blind_spot_score: 0.001
 
-# PROPOSED final-test rule.
+# The final-test rule.
 final_test:
   challenger: proposed
   incumbent: best_rule
@@ -214,6 +234,9 @@ final_test:
     PR-AUC is reported with its interval but does not decide.
   conditions:
     - {metric: cost, versus: incumbent, require: significantly_lower}
+  # Also reported, at the same thresholds: IEEE-CIS amounts are much smaller
+  # than PaySim's, so the price of a review matters more. The verdict uses review cost 1.
+  report_review_costs: [1, 5, 10]
 
 robustness:
   reference_period: train
@@ -236,6 +259,9 @@ explain:
   sample_seed: 7
   groups:
     type: {column: group_type}
+    # Cards seen before the test period against cards new in it (stage 03's sender_first_day).
+    card: {first_day_column: sender_first_day}
+  amount_quartiles_of: test
 
 package:
   registry_name: fraud_scorer

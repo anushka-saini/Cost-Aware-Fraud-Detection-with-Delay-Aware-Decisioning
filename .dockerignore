@@ -2,6 +2,8 @@ fraud_env/
 data/*
 !data/demo/
 models/runs/
+# Kaggle's rules forbid redistributing anything built from the IEEE-CIS data.
+models/registry/*/ieee_cis/
 models/*.pkl
 models/*.joblib
 notebooks/
