@@ -45,6 +45,16 @@ def results_final_model(user: User = Depends(any_user)):
     return build_final_model_summary()
 
 
+@router.get("/datasets/{dataset}")
+def dataset_results(dataset: str, user: User = Depends(any_user)):
+    """A second dataset's results (summary numbers only), for the Model lab's IEEE-CIS tab."""
+    from fraud.reporting import STUDY_DATASETS, build_dataset_summary
+
+    if dataset not in STUDY_DATASETS:
+        raise HTTPException(404, f"No study results for {dataset!r}. Available: {sorted(STUDY_DATASETS)}")
+    return build_dataset_summary(dataset)
+
+
 @router.get("/explainability")
 def explainability(user: User = Depends(any_user)):
     """What the deployed model pays attention to overall, the guided demo

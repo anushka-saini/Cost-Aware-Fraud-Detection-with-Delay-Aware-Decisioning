@@ -216,3 +216,103 @@ def build_final_model_summary() -> dict:
         "sources": {s: metrics[s]["_source"] for s in [*FINAL_MODEL_SECTIONS, "pr_roc_curves", "first_results", "rule_baselines",
                                                        "retraining_gate"] if s in metrics},
     }
+
+
+DATASET_SECTIONS = ["audit", "baselines", "leaderboard", "decisions", "final_test"]
+STUDY_DATASETS = {"ieee_cis": "IEEE-CIS (Vesta, real card transactions)"}
+
+
+def _with_interval(block: dict, key: str) -> dict:
+    return {"value": block[key], "ci_low": block["ci_low"], "ci_high": block["ci_high"]}
+
+
+def _period_days(splits: dict) -> dict:
+    """First and last day of each period, e.g. {"test": [152, 182]}."""
+    return {p["period"]: [min(p["days"]), max(p["days"])] for p in splits["periods"]}
+
+
+def _after_final_test(sensitivity: dict | None) -> dict | None:
+    """Checks run after the one-time final test. None of them changes its verdict."""
+    if not sensitivity:
+        return None
+    logreg = sensitivity["logistic_regression_on_test_days"]
+    rechosen = []
+    for row in sensitivity["thresholds_by_review_cost"]["rows"]:
+        test_days = row["test_days"]
+        rechosen.append({
+            "review_cost": row["review_cost"],
+            "t_review": row["thresholds"]["t_review"],
+            "t_block": row["thresholds"]["t_block"],
+            "calibration_days_cost": row["calibration_days"]["total_cost"],
+            "total_cost": test_days["total_cost"],
+            "fraud_allowed": test_days["fraud_allowed"],
+            "legit_reviewed_pct": test_days["legit_reviewed_pct"],
+            "legit_blocked": test_days["legit_blocked"],
+            "block_nothing_cost": row["test_days_block_nothing_cost"],
+            "review_everything_cost": row["test_days_review_everything_cost"],
+        })
+    return {
+        "logistic_regression": {
+            "pr_auc": _with_interval(logreg["pr_auc"], "pr_auc"),
+            "roc_auc": _with_interval(logreg["roc_auc"], "roc_auc"),
+        },
+        "rechosen_thresholds": rechosen,
+    }
+
+
+def build_dataset_summary(dataset: str) -> dict:
+    """A research dataset's results for the Model lab, read from results/<dataset>/metrics.json.
+
+    Only aggregate numbers: the dataset's licence may forbid sharing its rows.
+    """
+    metrics = load_metrics(dataset)
+    missing = [s for s in DATASET_SECTIONS if s not in metrics]
+    if missing:
+        return {"available": False, "dataset": dataset, "missing_sections": missing}
+
+    audit, baselines, leaderboard, decisions, final = (metrics[s] for s in DATASET_SECTIONS)
+    models = [{"key": key, "label": row["label"],
+               "pr_auc": _with_interval(row["pr_auc"], "pr_auc"), "roc_auc": _with_interval(row["roc_auc"], "roc_auc"),
+               "verdict": row["verdict_vs_reference"]}
+              for key, row in leaderboard["leaderboard"].items() if "pr_auc" in row and "label" in row]
+    challenger, incumbent = final["challenger"], final["incumbent"]
+
+    def side(block: dict, name: str) -> dict:
+        point = block["operating_point"]
+        return {"name": name, "pr_auc": _with_interval(block["pr_auc"], "pr_auc"),
+                "roc_auc": _with_interval(block["roc_auc"], "roc_auc"),
+                **{k: point[k] for k in ("total_cost", "fraud_allowed", "legit_reviewed_pct", "legit_blocked")}}
+
+    tests = final["challenger_minus_incumbent"]
+    comparisons = metrics.get("tune_input_comparisons")
+    explanations = metrics.get("explanations") or {}
+    importance = explanations.get("importance") or {}
+    package = metrics.get("package") or {}
+    splits = metrics.get("splits")
+    source_sections = [*DATASET_SECTIONS, "tune_input_comparisons", "explanations", "package", "test_day_sensitivity"]
+    sources = {s: metrics[s]["_source"] for s in source_sections if s in metrics}
+    return {
+        "available": True, "dataset": dataset, "title": STUDY_DATASETS.get(dataset, dataset),
+        "licence": audit.get("licence"),
+        "data": {"n_rows": audit["n_rows"], "n_fraud": audit["n_fraud"], "fraud_rate": audit["fraud_rate"]},
+        "periods": _period_days(splits) if splits else {},
+        "costs": splits["costs"] if splits else None,
+        "models": models, "proposed": leaderboard["proposed"],
+        "best_rule": baselines["best_rule"],
+        "decisions": {"calibration": decisions["calibration"]["method"],
+                      **{k: decisions["safe_point"][k] for k in ("t_review", "t_block", "legit_reviewed_pct")}},
+        "final_test": {
+            "days": [min(final["days"]), max(final["days"])], "n_rows": final["n_rows"], "n_fraud": final["n_fraud"],
+            "rule": final["decision_rule"], "verdict": final["verdict"], "replace_incumbent": final["replace_incumbent"],
+            "challenger": side(challenger, challenger["model"]), "incumbent": side(incumbent, final["incumbent_name"]),
+            "cost_difference": tests["cost"], "pr_auc_difference": tests["pr_auc"],
+            "review_costs": (final.get("review_cost_sensitivity") or {}).get("rows", []),
+        },
+        "after_final_test": _after_final_test(metrics.get("test_day_sensitivity")),
+        "card_id": comparisons["card_id"] if comparisons else None,
+        "c_and_v_columns": comparisons["c_and_v_columns"] if comparisons else None,
+        "breakdown": explanations.get("breakdown"),
+        "top_features": (importance.get("features") or [])[:10],
+        "registered": package.get("registered"),
+        "sources": sources,
+    }
