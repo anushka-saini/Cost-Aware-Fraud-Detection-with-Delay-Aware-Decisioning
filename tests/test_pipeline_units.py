@@ -37,9 +37,11 @@ def test_paysim_config_is_the_recorded_protocol():
     assert config["decisions"]["odds_margin"] == 2.0 and config["decisions"]["margin_points"] == 9
 
 
-def test_proposed_protocols_are_not_approved():
+def test_research_protocols_have_the_expected_status():
+    # IEEE-CIS was approved after its audit; Sparkov has not been reviewed.
+    assert load_config("ieee_cis")["protocol_status"] == "approved"
+    assert load_config("sparkov")["protocol_status"] == "proposed"
     for name in ("ieee_cis", "sparkov"):
-        assert load_config(name)["protocol_status"] == "proposed"
         assert load_config(name).mode == "research"
 
 
@@ -155,6 +157,33 @@ def test_ieee_adapter_card_proxy_and_days():
     from fraud.adapters.base import Adapter
     caps = Adapter.capabilities(out)["feature_groups"]
     assert caps["sender_history"] and not caps["recipient_history"] and not caps["sender_balance"]
+
+
+def test_ieee_card_proxy_can_include_the_cards_first_day():
+    from fraud.adapters.ieee_cis import IEEECISAdapter
+    # Rows 1 and 2 are one card (first day 1); row 3 shares card1 and addr1 but started on day 2.
+    raw = pd.DataFrame({"TransactionID": [1, 2, 3], "TransactionDT": [86400, 86400 * 3, 86400 * 3],
+                        "TransactionAmt": [10.0, 20.0, 30.0], "isFraud": [0, 0, 1], "ProductCD": ["W", "W", "W"],
+                        "card1": [100, 100, 100], "addr1": [5.0, 5.0, 5.0], "D1": [0.0, 2.0, 1.0]})
+    adapter = IEEECISAdapter(FakeConfig({"data": {"raw": {"transactions": "t", "identity": "i"}},
+                                         "adapter": {"sender_id_from": ["card1", "addr1"], "sender_first_day_from": "D1"}}))
+    senders = adapter.to_standard(raw)["sender_id"]
+    assert senders.iloc[0] == senders.iloc[1] != senders.iloc[2]
+    assert senders.iloc[0].endswith("|1") and senders.iloc[2].endswith("|2")
+
+
+def test_shared_entity_counts_use_earlier_rows_only():
+    from fraud.generic_features import shared_entity_counts
+    ts = np.array([1, 2, 3, 4, 5, 6])
+    senders = pd.Series(["a", "b", "a", "c", "b", "d"])
+    devices = pd.Series(["x", "x", "x", None, "x", "y"])
+    counts = shared_entity_counts(ts, senders, devices, "DeviceInfo")
+    assert counts.name == "shared_DeviceInfo_senders_before"
+    assert counts.iloc[[0, 1, 2, 4, 5]].tolist() == [0.0, 1.0, 2.0, 2.0, 0.0]
+    assert np.isnan(counts.iloc[3])
+    # Adding later rows never changes an earlier row.
+    prefix = shared_entity_counts(ts[:3], senders[:3], devices[:3], "DeviceInfo")
+    assert prefix.tolist() == counts.iloc[:3].tolist()
 
 
 def test_sparkov_adapter():
