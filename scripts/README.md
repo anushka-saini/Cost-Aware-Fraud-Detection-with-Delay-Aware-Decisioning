@@ -35,3 +35,12 @@ recorded, using the stage code, and checks them to within 1e-6
 | `start_api.sh` | starts the API in its container: migrations, the one-time setup, then the workers |
 | `make_demo_sample.py`, `build_demo_data.py`, `build_simulator_data.py` | demo data: `data/demo/demo_sample.csv` for the Streamlit demo, `api/data/` for the replay, `results/simulator/` for the threshold simulator |
 | `record_deployment.py` | records a deployment in the metrics file |
+
+## IEEE-CIS checks outside the stages
+
+Both read the stages' saved runs and write one section of `results/ieee_cis/metrics.json`.
+
+| script | wrote |
+|---|---|
+| `compare_ieee_cis_inputs.py` | `tune_input_comparisons`: the two card IDs, and what the C and V columns would add, compared on the tune days before the test days were used |
+| `ieee_cis_sensitivity_checks.py` | `test_day_sensitivity`, after the one-time final test: thresholds chosen again on the calibration days for review costs 1, 5 and 10 and scored on the test days, and logistic regression's PR-AUC and ROC-AUC on the test days. None of it changes the final test's verdict |
