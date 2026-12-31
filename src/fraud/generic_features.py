@@ -21,6 +21,9 @@ Groups:
                     is_first (1 when the entity has no earlier row)
 * pair_novelty      sender_new_recipient (first time this pair occurs),
                     sender_distinct_recipients_before
+* shared_entities   shared_<column>_senders_before: how many different senders
+                    (cards) earlier rows with the same value of <column> (a
+                    device, an email domain, an address) came from
 * balances          sender_balance_error, recipient_balance_error, recipient_balance_is_zero
 * passthrough       numeric columns named in the config, as they are
 * categorical       ``cat_<column>``: the column's frequency rank in the fit
@@ -119,6 +122,24 @@ def pair_novelty(ts: np.ndarray, senders: pd.Series, recipients: pd.Series) -> p
     return frame
 
 
+def shared_entity_counts(ts: np.ndarray, senders: pd.Series, keys: pd.Series, name: str) -> pd.Series:
+    """For each row, the number of different senders seen in earlier rows with the same key.
+
+    Rows with a missing key get NaN. A sender seen before with this key counts
+    once, including the row's own sender.
+    """
+    n = len(ts)
+    order = np.lexsort((np.arange(n), np.asarray(ts, dtype=np.int64)))
+    key_sorted = keys.iloc[order].astype("string").reset_index(drop=True)
+    sender_sorted = senders.iloc[order].astype("string").fillna("<na>").reset_index(drop=True)
+    first_pair = (~pd.DataFrame({"key": key_sorted, "sender": sender_sorted}).duplicated()).astype(np.int64)
+    distinct_before = first_pair.groupby(key_sorted.fillna("<na>")).cumsum() - first_pair
+    out = np.empty(n)
+    out[order] = distinct_before.to_numpy(dtype=np.float64)
+    out[keys.isna().to_numpy()] = np.nan
+    return pd.Series(out, index=senders.index, name=f"shared_{_sanitise(name)}_senders_before")
+
+
 def _expand(patterns, columns) -> list[str]:
     out = []
     for p in patterns or []:
@@ -181,6 +202,8 @@ def build_features(standard: pd.DataFrame, encoders: dict, spec: dict) -> pd.Dat
             parts.append(entity_history(ts, amount, standard[f"{entity}_id"], history[entity]["windows_hours"], entity))
     if groups.get("pair_novelty") and spec.get("pair_novelty", True):
         parts.append(pair_novelty(ts, standard["sender_id"], standard["recipient_id"]))
+    for column in spec.get("shared_entities", {}).get("by", []):
+        parts.append(shared_entity_counts(ts, standard["sender_id"], standard[column], column).to_frame())
 
     balance = {}
     if groups.get("sender_balance"):
@@ -211,6 +234,8 @@ def feature_groups(columns) -> dict:
     for c in columns:
         if c in ("amount", "log_amount"):
             g = "amount"
+        elif c.startswith("shared_"):
+            g = "shared_entities"
         elif c.startswith(("hour_", "weekday_")):
             g = "time_of_day"
         elif c.startswith("type_"):
