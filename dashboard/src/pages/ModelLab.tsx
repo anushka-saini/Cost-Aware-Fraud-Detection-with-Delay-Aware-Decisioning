@@ -11,6 +11,7 @@ import {
   api, type HeldOutSide, type LeaderboardRow, type RetrainingGate, type RuleBaselines, type Test, type FinalModelSummary, type Verdict,
 } from '@/lib/api'
 import { cn, fmt, sentence } from '@/lib/utils'
+import IeeeCisResults from './IeeeCisResults'
 import EvaluationStudy from './ModelComparison'
 
 // Colour follows the model, never its rank. Model v2 is also dashed, so the two
@@ -471,12 +472,14 @@ function Body({ data }: { data: FinalModelSummary }) {
 
 const TABS = [
   { id: 'v3', label: 'Version 3 (current)' },
+  { id: 'ieee_cis', label: 'IEEE-CIS (real card data)' },
   { id: 'v2', label: 'Model v2 study (superseded)' },
 ] as const
 
 export default function ModelLab() {
   const [params, setParams] = useSearchParams()
-  const view = params.get('view') === 'v2' ? 'v2' : 'v3'
+  const requested = params.get('view')
+  const view = TABS.find((tab) => tab.id === requested)?.id ?? 'v3'
   const query = useQuery({ queryKey: ['results-final-model'], queryFn: api.finalModel, staleTime: Infinity })
 
   return (
@@ -491,7 +494,7 @@ export default function ModelLab() {
           </button>
         ))}
       </div>
-      {view === 'v2' ? <EvaluationStudy /> : (
+      {view === 'v2' ? <EvaluationStudy /> : view === 'ieee_cis' ? <IeeeCisResults /> : (
         <Async query={query} rows={8}>
           {(data) => data.available ? <Body data={data} />
             : <Note tone="warning">Result sections are missing ({data.missing_sections?.join(', ')}). Run scripts/model_comparison.py compare, calibration_and_thresholds.py and final_test.py.</Note>}

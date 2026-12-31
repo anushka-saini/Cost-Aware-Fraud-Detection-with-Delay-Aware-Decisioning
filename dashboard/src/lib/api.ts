@@ -243,6 +243,47 @@ const post = <T>(path: string, body: unknown) => request<T>(path, { method: 'POS
 export interface Ci { ci_low: number; ci_high: number; n_bootstrap: number }
 export interface Test { difference: number; ci_low: number; ci_high: number; significant: boolean; p_holm?: number; significant_after_holm?: boolean }
 export type Verdict = 'reference' | 'significantly better' | 'significantly worse' | 'comparable'
+
+export interface Interval { value: number; ci_low: number; ci_high: number }
+export interface StudySide {
+  name: string; pr_auc: Interval; roc_auc: Interval
+  total_cost: number; fraud_allowed: number; legit_reviewed_pct: number; legit_blocked: number
+}
+export interface StudyGroup {
+  group: string; n_rows: number; n_fraud: number; recall: number | null; fraud_allowed: number
+  review_rate: number; block_rate: number; legit_blocked: number
+}
+export interface RechosenThresholds {
+  review_cost: number; t_review: number; t_block: number; calibration_days_cost: number
+  total_cost: number; fraud_allowed: number; legit_reviewed_pct: number; legit_blocked: number
+  block_nothing_cost: number; review_everything_cost: number
+}
+export interface InputRun { pr_auc: { pr_auc: number; ci_low: number; ci_high: number }; roc_auc: { roc_auc: number }; n_features: number }
+export interface DatasetSummary {
+  available: boolean; dataset: string; missing_sections?: string[]
+  title: string; licence: string | null
+  data: { n_rows: number; n_fraud: number; fraud_rate: number }
+  periods: Record<string, [number, number]>
+  costs: { missed_fraud: string; false_block: number; review: number } | null
+  models: { key: string; label: string; pr_auc: Interval; roc_auc: Interval; verdict: Verdict }[]
+  proposed: string; best_rule: string
+  decisions: { calibration: string; t_review: number; t_block: number; legit_reviewed_pct: number }
+  final_test: {
+    days: [number, number]; n_rows: number; n_fraud: number; rule: string; verdict: string; replace_incumbent: boolean
+    challenger: StudySide; incumbent: StudySide; cost_difference: Test; pr_auc_difference: Test
+    review_costs: { review_cost: number; challenger_total_cost: number; incumbent_total_cost: number; challenger_minus_incumbent: Test }[]
+  }
+  after_final_test: {
+    logistic_regression: { pr_auc: Interval; roc_auc: Interval }
+    rechosen_thresholds: RechosenThresholds[]
+  } | null
+  card_id: { chosen: string; results: Record<string, InputRun>; pr_auc_difference_first_day_minus_columns: Test } | null
+  c_and_v_columns: { with: InputRun; without: InputRun; pr_auc_difference_with_minus_without: Test } | null
+  breakdown: { by_type: StudyGroup[]; by_amount_quartile: (StudyGroup & { amount_from: number; amount_to: number })[]; by_card?: StudyGroup[] } | null
+  top_features: { feature: string; fraud_mean_abs: number }[]
+  registered: boolean | null
+  sources: Record<string, string>
+}
 export interface LeaderboardRow {
   key: string; label: string; kind: string; tests_on: string
   pr_auc: ({ pr_auc: number } & Ci) | null; roc_auc: ({ roc_auc: number } & Ci) | null
@@ -421,6 +462,7 @@ export const api = {
   rollback: (version: string | null, reason: string) => post<{ active: string; from: string }>('/ops/models/rollback', { version, reason }),
   summary: () => request<ResultsSummary>('/ops/results/summary'),
   finalModel: () => request<FinalModelSummary>('/ops/results/model_comparison'),
+  datasetResults: (dataset: string) => request<DatasetSummary>(`/ops/results/datasets/${dataset}`),
   explainability: () => request<ExplainabilityData>('/ops/results/explainability'),
   explain: (body: Record<string, unknown>) => post<ExplainResult>('/ops/explain', body),
   audit: (params: { actor?: string; action?: string; entity_type?: string; q?: string; limit?: number; offset?: number }) =>
