@@ -12,10 +12,10 @@ Test period: 1,202,642 rows, 822 fraud.
 
 ## Result
 
-|  | PR-AUC [95% CI] | cost | fraud let through | legit reviewed | wrongful blocks |
-|---|---|---|---|---|---|
-| lightgbm (challenger) | 0.8730 [0.8474, 0.8927] | 32,586.00 | 0 | 2.69% | 3 |
-| v2_deployed (incumbent) | 0.8632 [0.8384, 0.8835] | 33,744.00 | 0 | 2.79% | 3 |
+|  | PR-AUC [95% CI] | ROC-AUC [95% CI] | cost | fraud let through | legit reviewed | wrongful blocks |
+|---|---|---|---|---|---|---|
+| lightgbm (challenger) | 0.8730 [0.8474, 0.8927] | 0.9990 [0.9987, 0.9992] | 32,586.00 | 0 | 2.69% | 3 |
+| v2_deployed (incumbent) | 0.8632 [0.8384, 0.8835] | 0.9989 [0.9986, 0.9991] | 33,744.00 | 0 | 2.79% | 3 |
 
 - PR-AUC difference: 0.0098 [0.0057, 0.0149]
 - Cost difference: -1,158.00 [-1,286.10, -1,026.92]

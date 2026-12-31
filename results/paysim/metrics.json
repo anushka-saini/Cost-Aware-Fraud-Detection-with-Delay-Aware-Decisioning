@@ -434,8 +434,8 @@
   },
   "features": {
     "_source": "fraud run --dataset paysim --stage 03 (src/fraud/stages/s03_features.py)",
-    "_generated_at": "2026-12-27T16:49:57+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-30T18:16:52+00:00",
+    "_git_hash": "dba20597604133791c210d86805b65793ed69731",
     "builder": "paysim (fraud.features)",
     "feature_set": "v2",
     "features": [
@@ -918,8 +918,8 @@
   },
   "reproduction_03": {
     "_source": "fraud run --dataset paysim --stage 03 (src/fraud/stages/s03_features.py)",
-    "_generated_at": "2026-12-27T16:49:57+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-30T18:16:54+00:00",
+    "_git_hash": "dba20597604133791c210d86805b65793ed69731",
     "feature_verification": {
       "numbers": 41,
       "exact": 41,
@@ -1199,8 +1199,8 @@
   },
   "leaderboard": {
     "_source": "fraud run --dataset paysim --stage 05 (src/fraud/stages/s05_models.py)",
-    "_generated_at": "2026-12-27T17:23:00+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-29T13:58:10+00:00",
+    "_git_hash": "72da5f7667016e2721a6d4e9a2ac3703a5b1f0b7",
     "reference_model": "lightgbm",
     "reference_vs_simpler": {
       "metric": "pr_auc",
@@ -1586,7 +1586,7 @@
             "n_bootstrap": 200
           },
           "operating_point": {
-            "t_review": 9.090840194061651e-05,
+            "t_review": 9.090840194061601e-05,
             "t_block": 0.17,
             "total_cost": 20448.0,
             "fraud_allowed": 0,
@@ -2645,8 +2645,8 @@
   },
   "reproduction_05": {
     "_source": "fraud run --dataset paysim --stage 05 (src/fraud/stages/s05_models.py)",
-    "_generated_at": "2026-12-27T17:23:00+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-29T13:58:11+00:00",
+    "_git_hash": "72da5f7667016e2721a6d4e9a2ac3703a5b1f0b7",
     "model_comparison": {
       "numbers": 901,
       "exact": 853,
@@ -2743,8 +2743,8 @@
   },
   "decisions": {
     "_source": "fraud run --dataset paysim --stage 06 (src/fraud/stages/s06_decisions.py)",
-    "_generated_at": "2026-12-27T17:23:11+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-29T13:58:37+00:00",
+    "_git_hash": "72da5f7667016e2721a6d4e9a2ac3703a5b1f0b7",
     "proposed_model": "lightgbm",
     "calibration": {
       "method": "platt",
@@ -3116,8 +3116,8 @@
   },
   "reproduction_06": {
     "_source": "fraud run --dataset paysim --stage 06 (src/fraud/stages/s06_decisions.py)",
-    "_generated_at": "2026-12-27T17:23:12+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-29T13:58:37+00:00",
+    "_git_hash": "72da5f7667016e2721a6d4e9a2ac3703a5b1f0b7",
     "calibration_and_thresholds": {
       "numbers": 261,
       "exact": 261,
@@ -3139,8 +3139,8 @@
   },
   "final_test_reproduction": {
     "_source": "fraud run --dataset paysim --stage 07 (src/fraud/stages/s07_final_test.py)",
-    "_generated_at": "2026-12-27T17:28:01+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-30T18:36:04+00:00",
+    "_git_hash": "1dc45366782c73f6b2ed1ceb25691e34fae21d09",
     "days": [
       14,
       15,
@@ -3528,8 +3528,8 @@
   },
   "reproduction_07": {
     "_source": "fraud run --dataset paysim --stage 07 (src/fraud/stages/s07_final_test.py)",
-    "_generated_at": "2026-12-27T17:28:01+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-30T18:36:04+00:00",
+    "_git_hash": "1dc45366782c73f6b2ed1ceb25691e34fae21d09",
     "final_test": {
       "numbers": 91,
       "exact": 91,
@@ -4835,8 +4835,8 @@
   },
   "explanations": {
     "_source": "fraud run --dataset paysim --stage 09 (src/fraud/stages/s09_explain.py)",
-    "_generated_at": "2026-12-27T17:33:00+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-30T18:38:26+00:00",
+    "_git_hash": "1dc45366782c73f6b2ed1ceb25691e34fae21d09",
     "importance": {
       "model": {
         "name": "fraud_scorer",
@@ -5151,8 +5151,8 @@
   },
   "reproduction_09": {
     "_source": "fraud run --dataset paysim --stage 09 (src/fraud/stages/s09_explain.py)",
-    "_generated_at": "2026-12-27T17:33:00+00:00",
-    "_git_hash": "eeefccc9f5409cdc001e8fce500ec0a2d1f06c80",
+    "_generated_at": "2026-12-30T18:38:26+00:00",
+    "_git_hash": "1dc45366782c73f6b2ed1ceb25691e34fae21d09",
     "explainability": {
       "numbers": 66,
       "exact": 66,
@@ -5233,8 +5233,8 @@
   },
   "reproduction": {
     "_source": "fraud reproduce --dataset paysim (src/fraud/cli.py)",
-    "_generated_at": "2026-12-28T05:08:40+00:00",
-    "_git_hash": "1c0151ab954bed0d4297d9333beea9089a38cece",
+    "_generated_at": "2026-12-31T08:43:26+00:00",
+    "_git_hash": "1dc45366782c73f6b2ed1ceb25691e34fae21d09",
     "passed": true,
     "tolerance": 1e-06,
     "rerun": false,
