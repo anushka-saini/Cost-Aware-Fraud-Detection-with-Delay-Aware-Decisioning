@@ -265,3 +265,99 @@ explain:
 
 package:
   registry_name: fraud_scorer
+
+# Model v2 (fraud_scorer/ieee_cis/v2), written down on 31 December 2026 before
+# anything for it was trained. The stages above produced model v1 and are not
+# run again; v2 is built by the scripts named below, which read this section.
+model_v2:
+  registry_version: ieee_cis/v2
+  protocol:
+    # Every choice (feature groups, settings, blend weights) is made on these
+    # monthly folds, inside days 1-121. No random splits.
+    folds:
+      - {train: {range: [1, 60]}, validate: {range: [61, 91]}}
+      - {train: {range: [1, 91]}, validate: {range: [92, 121]}}
+    # The final models train on days 1-121. Days 122-151 are used, as for v1,
+    # for calibration, thresholds and the validation comparison with v1.
+    final_train: {range: [1, 121]}
+    calibrate: {range: [122, 151]}
+    check_days: {range: [145, 151]}
+    # Days 152-182 are scored once, at the end. They were already used by v1's
+    # final test, so this is a second look at them, not an untouched test.
+    test: {range: [152, 182]}
+    test_already_used_by: ieee_cis/v1
+    # The independent check: Kaggle's own test set. The final v2 is retrained on
+    # days 1-182 with the chosen settings and writes .notes/ieee_submission.csv.
+    kaggle_submission: .notes/ieee_submission.csv
+    kaggle_test_files:
+      transactions: data/raw/ieee_cis/test_transaction.csv
+      identity: data/raw/ieee_cis/test_identity.csv
+    # Every feature is computable when the transaction arrives, from earlier rows
+    # only (labels only once they are 30 days old). Many Kaggle solutions used
+    # later rows too, so v2 may score below them.
+    features_use_earlier_rows_only: true
+
+  costs:
+    missed_fraud: amount
+    # Turning away a good customer loses the sale and often the customer, so a
+    # wrongful block must cost clearly more than a review, and more for larger
+    # amounts: the larger of 25 or 10% of the amount.
+    false_block: {at_least: 25.0, share_of_amount: 0.10}
+    # An analyst's few minutes on one transaction.
+    review: 3.0
+  # A fraud team can review only so many transactions. The review rate is the
+  # share of all transactions sent to review, capped on the calibration days.
+  review_caps: [0.05, 0.10, 0.20]
+  main_review_cap: 0.10
+  # The PaySim safety rule: the thresholds with the lowest worst-case cost when
+  # the calibrated odds are scaled anywhere from 1/2 to 2.
+  odds_margin: 2.0
+  margin_points: 9
+  calibration_methods: [isotonic, platt]
+  isotonic_zero_region_rule: true
+
+  feature_groups:
+    # Added one at a time, in this order, to v1's 104 features. A group is kept
+    # only if the validation PR-AUC with it is significantly higher than without
+    # it (paired bootstrap over both validation months, 95%).
+    order: [card_identity, c_and_v, card_behaviour, new_for_card, shared_entities, encodings, amount_details, matured_labels]
+    # v1 already chose card1 + addr1 + (day - D1) on the tune days; v2 keeps it
+    # and reports how well it separates cards.
+    card_identity: {from: [card1, addr1], first_day_from: D1}
+    # V columns: grouped by missing-value pattern on days 1-60, and in each
+    # group only columns with |correlation| below 0.75 to those already kept.
+    c_and_v: {v_correlation_limit: 0.75, chosen_on: {range: [1, 60]}}
+    card_behaviour: {d_columns_minus_day: [D1, D2, D3, D4, D5, D6, D7, D8, D10, D11, D12, D13, D14, D15]}
+    new_for_card: {entities: [DeviceInfo, P_emaildomain, R_emaildomain, ProductCD, id_19, id_20]}
+    # Cards linked through a shared device or email domain, ignoring values
+    # already shared by more than this many cards (such as "Windows" or "gmail.com").
+    shared_entities: {link_by: [DeviceInfo, P_emaildomain, id_19, id_20], max_cards_per_value: 20}
+    encodings: {frequency_of: [card1, card2, uid, P_emaildomain, R_emaildomain, DeviceInfo, id_30, id_31]}
+    amount_details: {}
+    matured_labels: {delay_days: 30}
+    ablation_model:
+      family: lightgbm
+      seeds: [42, 1, 2]
+      params: {n_estimators: 600, learning_rate: 0.05, num_leaves: 63, min_child_samples: 100, subsample: 0.8,
+               subsample_freq: 1, colsample_bytree: 0.5, n_jobs: -1, verbose: -1}
+
+  models:
+    # Tuned with Optuna on the monthly folds (mean validation PR-AUC). Each study
+    # stops at its trial count or time limit, whichever comes first.
+    lightgbm: {trials: 30, minutes: 100, final_seeds: [42, 1, 2, 3, 4]}
+    xgboost: {trials: 15, minutes: 60, final_seeds: [42, 1, 2]}
+    catboost: {trials: 10, minutes: 60, final_seeds: [42, 1, 2]}
+    # Reference only, with fixed settings.
+    logreg: {C: 0.1}
+    # A rank average of the three, with weights 0.1 apart chosen on the first
+    # validation month. Kept only if its PR-AUC on the second validation month is
+    # significantly higher than the best single model's (paired bootstrap).
+    blend: {weight_spacing: 0.1, choose_on_fold: 0, test_on_fold: 1}
+
+  # Registered as fraud_scorer/ieee_cis/v2 only if its PR-AUC is significantly
+  # higher than v1's on the calibration days and on days 152-182, and its cost
+  # at the main review cap is not significantly higher than v1's there.
+  registration:
+    - {metric: pr_auc, period: calibrate, require: significantly_higher}
+    - {metric: pr_auc, period: test, require: significantly_higher}
+    - {metric: cost_at_main_cap, period: test, require: not_significantly_higher}
