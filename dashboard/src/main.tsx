@@ -7,6 +7,7 @@ import ServerGate from './components/ServerGate'
 import './index.css'
 import { ApiError } from './lib/api'
 import { AuthProvider } from './lib/auth'
+import { DatasetProvider } from './lib/dataset'
 import { ToastProvider } from './lib/toast'
 
 const queryClient = new QueryClient({
@@ -27,7 +28,9 @@ createRoot(document.getElementById('root')!).render(
         <AuthProvider>
           <ToastProvider>
             <BrowserRouter>
-              <App />
+              <DatasetProvider>
+                <App />
+              </DatasetProvider>
             </BrowserRouter>
           </ToastProvider>
         </AuthProvider>

@@ -12,6 +12,7 @@ from fraud.service.routers import (
     batch,
     cases,
     health,
+    ieee_cis_local,
     kpis,
     labels,
     model_versions,
@@ -51,4 +52,4 @@ MODEL_ROUTERS = [
 ]
 
 # Read-only files and feeds that need neither.
-OTHER_ROUTERS = [reports.router, replay_feed.router, streamed_decisions.router]
+OTHER_ROUTERS = [reports.router, replay_feed.router, streamed_decisions.router, ieee_cis_local.router]
