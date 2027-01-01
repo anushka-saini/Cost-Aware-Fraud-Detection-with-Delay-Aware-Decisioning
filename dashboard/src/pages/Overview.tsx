@@ -175,7 +175,7 @@ export default function Overview() {
 
             <Card>
               <CardHeader title="Recent events" description="Blocks, escalations, model changes and threshold proposals."
-                action={<Link to="/audit" className="inline-flex items-center gap-1 text-xs text-accent hover:underline">Audit log<ArrowRight className="h-3 w-3" /></Link>} />
+                action={<Link to="/settings?tab=audit" className="inline-flex items-center gap-1 text-xs text-accent hover:underline">Audit log<ArrowRight className="h-3 w-3" /></Link>} />
               <CardBody className="pt-2">
                 {recent_events.length === 0 ? <EmptyState title="No events yet" /> : (
                   <Table>

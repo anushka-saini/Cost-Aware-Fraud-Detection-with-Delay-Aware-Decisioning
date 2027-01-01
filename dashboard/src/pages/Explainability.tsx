@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Async, EmptyState, Legend, Note, PageHeader, TierBadge } from '@/components/common'
+import { Async, EmptyState, Legend, Note, TierBadge } from '@/components/common'
 import { ShapWaterfall } from '@/components/ShapWaterfall'
 import { Card, CardBody, CardHeader, Table, Td, Th } from '@/components/ui'
 import { api, type BreakdownRow, type ExplainabilityData, type FeatureImportance, type Scenario, type Tier } from '@/lib/api'
@@ -148,7 +148,7 @@ function Scenarios({ data }: { data: ExplainabilityData }) {
       <CardBody className="space-y-4 pt-2">
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Scenarios">
           {data.scenarios.map((s, i) => (
-            <button key={s.id} role="tab" aria-selected={s.id === current.id} onClick={() => setParams({ scenario: s.id })}
+            <button key={s.id} role="tab" aria-selected={s.id === current.id} onClick={() => { const next = new URLSearchParams(params); next.set('scenario', s.id); setParams(next, { replace: true }) }}
               className={cn('rounded-md border px-3 py-1.5 text-left text-[13px]',
                 s.id === current.id ? 'border-accent/50 bg-surface-2 font-medium' : 'text-secondary hover:bg-surface-2')}>
               <span className="tabular mr-1.5 text-muted">{i + 1}.</span>{s.title}
@@ -215,22 +215,26 @@ function Breakdown({ data }: { data: NonNullable<ExplainabilityData['breakdown']
   )
 }
 
-export default function Explainability() {
-  const query = useQuery({ queryKey: ['explainability'], queryFn: api.explainability, staleTime: Infinity })
+const useExplainability = () => useQuery({ queryKey: ['explainability'], queryFn: api.explainability, staleTime: Infinity })
+
+// Live feed tab: real held-out transactions walked through one input at a time.
+export function GuidedScenarios() {
+  const query = useExplainability()
+  return <Async query={query} rows={8} loading="Loading the guided scenarios">{(data) => <Scenarios data={data} />}</Async>
+}
+
+// Model lab tab: which inputs matter overall, and where the model catches fraud.
+export function ModelExplanations() {
+  const query = useExplainability()
   return (
-    <>
-      <PageHeader title="Explainability"
-        description="Why the model decides what it decides: which inputs matter overall, and a walk through real transactions, one input at a time." />
-      <Async query={query} rows={8}>
-        {(data) => (
-          <div className="space-y-4">
-            <Scenarios data={data} />
-            {data.global ? <Overall data={data.global} />
-              : <Note tone="warning">The overall importance has not been computed. Run scripts/explainability.py.</Note>}
-            {data.breakdown && <Breakdown data={data.breakdown} />}
-          </div>
-        )}
-      </Async>
-    </>
+    <Async query={query} rows={8} loading="Loading the model's explanations">
+      {(data) => (
+        <div className="space-y-4">
+          {data.global ? <Overall data={data.global} />
+            : <Note tone="warning">The overall importance has not been computed. Run scripts/explainability.py.</Note>}
+          {data.breakdown && <Breakdown data={data.breakdown} />}
+        </div>
+      )}
+    </Async>
   )
 }

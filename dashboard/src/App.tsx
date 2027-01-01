@@ -1,34 +1,72 @@
 import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { LogOut, ShieldCheck } from 'lucide-react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import CommandPalette from './components/CommandPalette'
 import TopBar from './components/TopBar'
+import { EmbeddedPage, PageHeader } from './components/common'
+import { Tabs, type TabItem, useTab } from './components/Tabs'
 import { Button, Skeleton } from './components/ui'
 import { api } from './lib/api'
 import { useAuth } from './lib/auth'
-import { NAV } from './lib/nav'
+import { useDataset } from './lib/dataset'
+import { MOVED, NAV } from './lib/nav'
 import { cn } from './lib/utils'
-import About from './pages/About'
-import ApiKeys from './pages/ApiKeys'
-import AuditLog from './pages/AuditLog'
 import Batch from './pages/Batch'
 import CaseDetail from './pages/CaseDetail'
-import Explainability from './pages/Explainability'
+import { GuidedScenarios } from './pages/Explainability'
+import IeeeCase from './pages/ieee/Case'
+import IeeeLiveFeed from './pages/ieee/LiveFeed'
+import IeeeModelLab from './pages/ieee/ModelLab'
+import IeeeMonitoring from './pages/ieee/Monitoring'
+import IeeeOverview from './pages/ieee/Overview'
+import IeeeQueue from './pages/ieee/Queue'
+import IeeeSimulator from './pages/ieee/Simulator'
 import LiveFeed from './pages/LiveFeed'
 import Login from './pages/Login'
 import ModelLab from './pages/ModelLab'
 import Monitoring from './pages/Monitoring'
 import Overview from './pages/Overview'
-import Policy from './pages/Policy'
 import Reports from './pages/Reports'
+import Results from './pages/Results'
 import ReviewQueue from './pages/ReviewQueue'
+import Settings from './pages/Settings'
 import Simulator from './pages/Simulator'
-import Status from './pages/Status'
+
+// The page for the dataset chosen in the top bar.
+function ByDataset({ paysim, ieee }: { paysim: ReactNode; ieee: ReactNode }) {
+  const { dataset } = useDataset()
+  return <>{dataset === 'ieee_cis' ? ieee : paysim}</>
+}
+
+const PAYSIM_LIVE_TABS: TabItem<'feed' | 'scenarios' | 'batch'>[] = [
+  { id: 'feed', label: 'Feed' }, { id: 'scenarios', label: 'Guided scenarios' }, { id: 'batch', label: 'Score a file' },
+]
+
+function PaysimLive() {
+  const [tab, setTab] = useTab(PAYSIM_LIVE_TABS)
+  return (
+    <>
+      <PageHeader title="Live feed" />
+      <Tabs tabs={PAYSIM_LIVE_TABS} current={tab} onChange={setTab} label="Live feed" />
+      <EmbeddedPage>
+        {tab === 'feed' && <LiveFeed />}
+        {tab === 'scenarios' && <GuidedScenarios />}
+        {tab === 'batch' && <Batch />}
+      </EmbeddedPage>
+    </>
+  )
+}
 
 function Shell() {
   const { user, signOut } = useAuth()
+  const { dataset } = useDataset()
   const overview = useQuery({ queryKey: ['overview'], queryFn: api.overview, refetchInterval: 15_000 })
-  const kpis = overview.data?.kpis
+  // IEEE-CIS's queue exists only where its replay runs; elsewhere the badge is left off.
+  const local = useQuery({ queryKey: ['ieee-local-status'], queryFn: api.ieeeLocalStatus, staleTime: 60_000, enabled: dataset === 'ieee_cis' })
+  const ieeeQueue = useQuery({ queryKey: ['ieee-queue'], queryFn: api.ieeeQueue, refetchInterval: 15_000,
+    enabled: dataset === 'ieee_cis' && local.data?.available === true })
+  const waiting = dataset === 'paysim' ? overview.data?.kpis.review_queue : ieeeQueue.data?.cases.length
   const role = user!.role
 
   return (
@@ -54,8 +92,8 @@ function Shell() {
                       isActive ? 'bg-surface-2 font-medium text-text' : 'text-secondary hover:bg-surface-2')}>
                     <Icon className="h-4 w-4" />
                     <span className="flex-1">{label}</span>
-                    {to === '/queue' && kpis && kpis.review_queue > 0 && (
-                      <span className="tabular rounded bg-review-soft px-1.5 text-[11px] font-semibold text-review-ink">{kpis.review_queue}</span>
+                    {to === '/queue' && waiting != null && waiting > 0 && (
+                      <span className="tabular rounded bg-review-soft px-1.5 text-[11px] font-semibold text-review-ink">{dataset === 'ieee_cis' && waiting >= 200 ? '200+' : waiting}</span>
                     )}
                   </NavLink>
                 ))}
@@ -76,22 +114,18 @@ function Shell() {
         <main className="min-w-0 flex-1 px-6 py-5">
           <div className="mx-auto max-w-[1400px]">
             <Routes>
-              <Route path="/" element={<Overview />} />
-              <Route path="/live" element={<LiveFeed />} />
-              <Route path="/queue" element={<ReviewQueue />} />
+              <Route path="/" element={<ByDataset paysim={<Overview />} ieee={<IeeeOverview />} />} />
+              <Route path="/live" element={<ByDataset paysim={<PaysimLive />} ieee={<IeeeLiveFeed />} />} />
+              <Route path="/queue" element={<ByDataset paysim={<ReviewQueue />} ieee={<IeeeQueue />} />} />
               <Route path="/cases/:id" element={<CaseDetail />} />
-              <Route path="/simulator" element={<Simulator />} />
-              <Route path="/explain" element={<Explainability />} />
-              <Route path="/batch" element={<Batch />} />
-              <Route path="/policy" element={<Policy />} />
-              <Route path="/reports" element={<Reports />} />
+              <Route path="/ieee-cis/cases/:id" element={<IeeeCase />} />
+              <Route path="/results" element={<Results />} />
               <Route path="/reports/:dataset/:name" element={<Reports />} />
-              <Route path="/audit" element={<AuditLog />} />
-              <Route path="/status" element={<Status />} />
-              <Route path="/about" element={<About />} />
-              {role === 'admin' && <Route path="/monitoring" element={<Monitoring />} />}
-              {role === 'admin' && <Route path="/models" element={<ModelLab />} />}
-              {role === 'admin' && <Route path="/clients" element={<ApiKeys />} />}
+              <Route path="/simulator" element={<ByDataset paysim={<Simulator />} ieee={<IeeeSimulator />} />} />
+              <Route path="/settings" element={<Settings role={role} />} />
+              {role === 'admin' && <Route path="/monitoring" element={<ByDataset paysim={<Monitoring />} ieee={<IeeeMonitoring />} />} />}
+              {role === 'admin' && <Route path="/models" element={<ByDataset paysim={<ModelLab />} ieee={<IeeeModelLab />} />} />}
+              {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </div>

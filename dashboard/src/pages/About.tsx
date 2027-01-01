@@ -72,7 +72,7 @@ export default function About() {
             <li>Two thresholds turn the probability into a decision, and the top reasons are attached for the analyst.</li>
             <li>Every review opens a case in the queue; every decision and change is written to the audit log.</li>
           </ol>
-          <p>Try it on real held-out transactions: <PageLink to="/explain">Explainability</PageLink></p>
+          <p>Try it on real held-out transactions: <PageLink to="/models?view=explain">Model lab, Explanations</PageLink></p>
         </Section>
 
         <Section title="How it was tested">

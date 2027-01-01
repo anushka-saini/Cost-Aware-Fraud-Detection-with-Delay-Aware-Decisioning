@@ -1,17 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Equal, Trophy } from 'lucide-react'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import {
   CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { Async, ChartTooltip, Legend, Note, PageHeader } from '@/components/common'
+import { Tabs, type TabItem, useTab } from '@/components/Tabs'
 import { Card, CardBody, CardHeader, Table, Td, Th } from '@/components/ui'
 import {
-  api, type HeldOutSide, type LeaderboardRow, type RetrainingGate, type RuleBaselines, type Test, type FinalModelSummary, type Verdict,
+  api, type HeldOutSide, type LeaderboardRow, type RuleBaselines, type Test, type FinalModelSummary, type Verdict,
 } from '@/lib/api'
 import { cn, fmt, sentence } from '@/lib/utils'
-import IeeeCisResults from './IeeeCisResults'
+import { ModelExplanations } from './Explainability'
 import EvaluationStudy from './ModelComparison'
 
 // Colour follows the model, never its rank. Model v2 is also dashed, so the two
@@ -413,46 +413,6 @@ function Choices({ data }: { data: FinalModelSummary }) {
 }
 
 
-const span = (days: number[]) => `days ${days[0]}–${days[days.length - 1]}`
-
-function RetrainingCard({ gate }: { gate: RetrainingGate }) {
-  const r = gate.latest
-  const promote = r.decision === 'promote'
-  const feedbackFound = r.feedback.feedback_labels_found
-  return (
-    <Card>
-      <CardHeader title="Retraining gate: the latest run"
-        description={`Run ${fmt.time(r.run_at)}, as if before day ${r.as_of_day}. ${sentence(gate.gate_rule)}.`} />
-      <CardBody className="space-y-3 pt-2">
-        <div className={cn('rounded-md border px-3 py-2 text-[13px] font-medium',
-          promote ? 'border-allow/30 bg-allow-soft text-allow-ink' : 'border-review/40 bg-review-soft text-review-ink')}>
-          Gate decision: {promote ? 'the challenger would replace the serving model' : `keep ${r.champion.version}`}. {sentence(r.reason)}.
-          {promote && !r.registered_version && ' It was not registered: the job was run without --promote.'}
-          {r.registered_version && ` Registered as ${r.registered_version}.`}
-        </div>
-        <dl className="grid gap-x-6 gap-y-3 text-[13px] md:grid-cols-3">
-          <div><dt className="text-xs text-muted">Labels it could use</dt>
-            <dd>{r.label_maturity_days}-day maturity, so labels up to day {r.last_fully_labelled_day}</dd>
-            <dd className="text-secondary">
-              {feedbackFound != null && <>{fmt.int(feedbackFound)} analyst labels in the database, </>}
-              {fmt.int(r.feedback.matured_feedback_labels)} old enough to use
-            </dd></div>
-          <div><dt className="text-xs text-muted">Challenger</dt>
-            <dd>{r.champion.version}'s settings, retrained on {span(r.train_days)}</dd>
-            <dd className="text-secondary">{fmt.int(r.n_train_rows)} rows, {fmt.int(r.n_train_fraud)} fraud</dd></div>
-          <div><dt className="text-xs text-muted">Judged on {span(r.validation_days)} (PR-AUC)</dt>
-            <dd className="tabular">challenger {r.challenger.validation_pr_auc.toFixed(4)} · champion {r.champion.validation_pr_auc.toFixed(4)}</dd>
-            <dd className="tabular text-secondary">difference {fmt.signed(r.pr_auc_difference)} ({fmt.signed(r.ci_low)} to {fmt.signed(r.ci_high)})</dd></div>
-        </dl>
-        <p className="text-xs text-muted">
-          The champion is the serving model ({r.champion.name} {r.champion.version}, trained up to day {r.champion.trained_through_day}).
-          Every run is appended to results/retraining_log.json ({gate.runs_in_log} so far); the latest is copied to results/metrics.json.
-        </p>
-      </CardBody>
-    </Card>
-  )
-}
-
 function Body({ data }: { data: FinalModelSummary }) {
   return (
     <div className="space-y-4">
@@ -462,7 +422,6 @@ function Body({ data }: { data: FinalModelSummary }) {
       {data.rules && <RuleBaselinesCard rules={data.rules} />}
       {data.curves && <Curves data={data} />}
       <Choices data={data} />
-      {data.retraining && <RetrainingCard gate={data.retraining} />}
       <p className="text-xs text-muted">
         Every figure on this page is read from results/metrics.json. Sources: {Object.entries(data.sources).map(([section, source]) => `${section} (${source})`).join('; ')}.
       </p>
@@ -470,32 +429,26 @@ function Body({ data }: { data: FinalModelSummary }) {
   )
 }
 
-const TABS = [
-  { id: 'v3', label: 'Version 3 (current)' },
-  { id: 'ieee_cis', label: 'IEEE-CIS (real card data)' },
-  { id: 'v2', label: 'Model v2 study (superseded)' },
-] as const
+type LabTab = 'v3' | 'ablations' | 'explain'
+const TABS: TabItem<LabTab>[] = [
+  { id: 'v3', label: 'Model v3' },
+  { id: 'ablations', label: 'Ablations and earlier versions' },
+  { id: 'explain', label: 'Explanations' },
+]
 
 export default function ModelLab() {
-  const [params, setParams] = useSearchParams()
-  const requested = params.get('view')
-  const view = TABS.find((tab) => tab.id === requested)?.id ?? 'v3'
+  const [view, setView] = useTab(TABS)
   const query = useQuery({ queryKey: ['results-final-model'], queryFn: api.finalModel, staleTime: Infinity })
 
   return (
     <>
       <PageHeader title="Model lab"
-        description="How model v3 was chosen: every model under one protocol, the one-time held-out test against model v2, and how the project got from model v1 to model v3." />
-      <div className="mb-4 inline-flex rounded-md border bg-surface p-0.5" role="tablist" aria-label="Which results">
-        {TABS.map((tab) => (
-          <button key={tab.id} role="tab" aria-selected={view === tab.id} onClick={() => setParams(tab.id === 'v3' ? {} : { view: tab.id })}
-            className={cn('rounded px-3 py-1 text-[13px]', view === tab.id ? 'bg-surface-2 font-medium' : 'text-secondary hover:text-text')}>
-            {tab.label}
-          </button>
-        ))}
-      </div>
-      {view === 'v2' ? <EvaluationStudy /> : view === 'ieee_cis' ? <IeeeCisResults /> : (
-        <Async query={query} rows={8}>
+        description="How PaySim model v3 was chosen: every model under one protocol, the one-time held-out test, what each part adds, and which inputs drive it." />
+      <Tabs tabs={TABS} current={view} onChange={setView} label="Which results" />
+      {view === 'ablations' && <EvaluationStudy />}
+      {view === 'explain' && <ModelExplanations />}
+      {view === 'v3' && (
+        <Async query={query} rows={8} loading="Loading model v3's results">
           {(data) => data.available ? <Body data={data} />
             : <Note tone="warning">Result sections are missing ({data.missing_sections?.join(', ')}). Run scripts/model_comparison.py compare, calibration_and_thresholds.py and final_test.py.</Note>}
         </Async>

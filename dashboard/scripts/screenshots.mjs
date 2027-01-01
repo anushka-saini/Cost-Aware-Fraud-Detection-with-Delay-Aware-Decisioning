@@ -8,7 +8,9 @@
 //
 // It signs in as the admin, replays some of the live feed so the pages have
 // data, makes a few review decisions, sends the demo payments through the
-// decisions API, and captures each page and the demo payments app.
+// decisions API, and captures each page and the demo payments app. The
+// IEEE-CIS pages are captured as the public demo shows them: summary results,
+// and the note in place of the replay (Kaggle's rules keep its rows local).
 //
 // Start the API in demo mode, so the login page shows the demo accounts:
 //     FRAUD_DEMO_MODE=true uvicorn fraud.service.app:app --port 8000
@@ -141,26 +143,43 @@ await shot('07-monitoring')
 await go('/models', 'table')
 await shot('08-model-lab')
 await readmeShot('model-lab')
-await go('/audit', 'tbody tr')
+await go('/results', 'table')
+await page.waitForSelector('.recharts-line')
+await shot('21-results')
+await readmeShot('results')
+await go('/settings?tab=audit', 'tbody tr')
 await shot('09-audit-log', false)
-await go('/explain?scenario=wrongful_block', '[aria-label="Feature contributions"]')
+await go('/live?view=scenarios&scenario=wrongful_block', '[aria-label="Feature contributions"]')
 await shot('13-explainability')
-await go('/status', 'h1')
+await go('/settings?tab=status', 'h1')
 await shot('14-status', false)
-await go('/about', 'table')
+await go('/settings?tab=about', 'table')
 await shot('15-about')
-await go('/policy', 'table')
+await go('/settings?tab=policy', 'table')
 await page.waitForFunction(() => document.body.innerText.includes('replayed transactions'), { timeout: 120000 })
 await shot('16-policy')
-await go('/batch', 'table')
+await go('/live?view=batch', 'table')
 await clickText('Open')
 await page.waitForFunction(() => document.body.innerText.includes('Results CSV'), { timeout: 30000 })
 await shot('17-batch-scoring')
 await go('/reports/paysim/REPORT', 'nav[aria-label="Reports"]')
 await page.waitForFunction(() => document.querySelectorAll('main table').length > 0, { timeout: 30000 })
 await shot('18-reports', false)
-await go('/clients', 'table')
+await go('/settings?tab=keys', 'table')
 await shot('19-api-keys', false)
+
+// IEEE-CIS, chosen in the top bar.
+await clickText('IEEE-CIS')
+await go('/', '.recharts-bar')
+await shot('22-ieee-cis-overview')
+await go('/models', 'table')
+await shot('23-ieee-cis-model-lab')
+await go('/monitoring', 'table')
+await shot('24-ieee-cis-monitoring')
+await go('/live', 'h1, [role=alert], .text-sm')
+await page.waitForFunction(() => document.body.innerText.includes('Not available here'), { timeout: 30000 })
+await shot('25-ieee-cis-live-feed-public-demo', false)
+await clickText('PaySim')
 
 // The demo payments app, at phone size: a step-up from the customer's side.
 const phone = await browser.newPage()

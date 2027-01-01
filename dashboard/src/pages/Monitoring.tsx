@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowUpCircle, MinusCircle } from 'lucide-react'
 import { Async, EmptyState, Kpi, LevelBadge, Note, PageHeader } from '@/components/common'
 import { Card, CardBody, CardHeader, Table, Td, Th } from '@/components/ui'
-import { api, type DriftReport, type Level, type ResultsSummary } from '@/lib/api'
-import { cn, fmt } from '@/lib/utils'
+import { api, type DriftReport, type Level, type ResultsSummary, type RetrainingGate } from '@/lib/api'
+import { cn, fmt, sentence } from '@/lib/utils'
 
 const CELL: Record<Level, string> = {
   ok: 'text-secondary',
@@ -106,9 +106,50 @@ function stressSummary(stress: NonNullable<ResultsSummary['stress_test']>) {
   return `Adding ${fmt.int(smallest)} or more to both features lets ${low === high ? low : `${low} to ${high}`} frauds through that the unshifted model catches.`
 }
 
+const span = (days: number[]) => `days ${days[0]}–${days[days.length - 1]}`
+
+function RetrainingCard({ gate }: { gate: RetrainingGate }) {
+  const r = gate.latest
+  const promote = r.decision === 'promote'
+  const feedbackFound = r.feedback.feedback_labels_found
+  return (
+    <Card>
+      <CardHeader title="Retraining gate: the latest run"
+        description={`Run ${fmt.time(r.run_at)}, as if before day ${r.as_of_day}. ${sentence(gate.gate_rule)}.`} />
+      <CardBody className="space-y-3 pt-2">
+        <div className={cn('rounded-md border px-3 py-2 text-[13px] font-medium',
+          promote ? 'border-allow/30 bg-allow-soft text-allow-ink' : 'border-review/40 bg-review-soft text-review-ink')}>
+          Gate decision: {promote ? 'the challenger would replace the serving model' : `keep ${r.champion.version}`}. {sentence(r.reason)}.
+          {promote && !r.registered_version && ' It was not registered: the job was run without --promote.'}
+          {r.registered_version && ` Registered as ${r.registered_version}.`}
+        </div>
+        <dl className="grid gap-x-6 gap-y-3 text-[13px] md:grid-cols-3">
+          <div><dt className="text-xs text-muted">Labels it could use</dt>
+            <dd>{r.label_maturity_days}-day maturity, so labels up to day {r.last_fully_labelled_day}</dd>
+            <dd className="text-secondary">
+              {feedbackFound != null && <>{fmt.int(feedbackFound)} analyst labels in the database, </>}
+              {fmt.int(r.feedback.matured_feedback_labels)} old enough to use
+            </dd></div>
+          <div><dt className="text-xs text-muted">Challenger</dt>
+            <dd>{r.champion.version}'s settings, retrained on {span(r.train_days)}</dd>
+            <dd className="text-secondary">{fmt.int(r.n_train_rows)} rows, {fmt.int(r.n_train_fraud)} fraud</dd></div>
+          <div><dt className="text-xs text-muted">Judged on {span(r.validation_days)} (PR-AUC)</dt>
+            <dd className="tabular">challenger {r.challenger.validation_pr_auc.toFixed(4)} · champion {r.champion.validation_pr_auc.toFixed(4)}</dd>
+            <dd className="tabular text-secondary">difference {fmt.signed(r.pr_auc_difference)} ({fmt.signed(r.ci_low)} to {fmt.signed(r.ci_high)})</dd></div>
+        </dl>
+        <p className="text-xs text-muted">
+          The champion is the serving model ({r.champion.name} {r.champion.version}, trained up to day {r.champion.trained_through_day}).
+          Every run is appended to results/retraining_log.json ({gate.runs_in_log} so far); the latest is copied to results/metrics.json.
+        </p>
+      </CardBody>
+    </Card>
+  )
+}
+
 export default function Monitoring() {
   const drift = useQuery({ queryKey: ['drift'], queryFn: api.drift, refetchInterval: 30_000 })
   const summary = useQuery({ queryKey: ['summary'], queryFn: api.summary, staleTime: Infinity })
+  const finalModel = useQuery({ queryKey: ['results-final-model'], queryFn: api.finalModel, staleTime: Infinity })
 
   return (
     <>
@@ -220,6 +261,7 @@ export default function Monitoring() {
                   <CardBody><ChampionChallenger rolling={data.rolling} /></CardBody>
                 </Card>
               )}
+              {finalModel.data?.retraining && <RetrainingCard gate={finalModel.data.retraining} />}
             </>
           )}
         </Async>
