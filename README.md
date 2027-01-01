@@ -12,6 +12,8 @@ A payment comes in, the system decides in a few tens of milliseconds whether to 
 
 The model is only part of it. Most of the work went into making the numbers honest, turning a score into a decision that weighs what each mistake costs, and running the whole thing the way a payments company would: an API for payment apps, a streaming pipeline for all traffic, and a dashboard for the fraud team.
 
+The full write-up, with the method, results and limitations, is in the [project report (PDF)](docs/Fraud_Detection_Report.pdf).
+
 ## Live demo
 
 | | Link |
@@ -24,17 +26,17 @@ Sign in to the dashboard as `analyst` / `analyst123`.
 
 ## Results
 
-Model v3 on the held-out days (days 14 to 16 of PaySim: 1,202,642 transactions, 822 of them fraud). Intervals are 95% bootstrap intervals.
+Each model was scored once on test days it never trained on, at thresholds chosen on earlier days. Intervals are 95% bootstrap intervals. The review rate is the share of all transactions sent to review.
 
-| | Value |
-|---|---|
-| PR-AUC | 0.8730 [0.8474, 0.8927] |
-| Frauds that got through | 0 of 822 |
-| Legitimate payments sent to review | 2.69% |
-| Legitimate payments wrongly blocked | 3 |
-| Total cost (see below) | 32,586 |
+| Model | Test days | PR-AUC | Fraud caught | Review rate | Wrongful blocks | Total cost | Best rules' cost |
+|---|---|---|---|---|---|---|---|
+| PaySim v3 | 14–16: 1,202,642 transactions, 822 fraud | 0.8730 [0.8474, 0.8927] | 822 of 822 | 2.71% | 3 | 32,586.00 | 196,675.00 |
+| IEEE-CIS v1 | 152–182: 89,326 transactions, 3,114 fraud | 0.3702 [0.3547, 0.3869] | 2,977 of 3,114 | 70.14% | 28 | 74,540.54 | 88,832.49 |
+| IEEE-CIS v2 | 152–182: 89,326 transactions, 3,114 fraud | 0.6542 [0.6396, 0.6706] | 2,559 of 3,114 | 11.65% | 49 | 114,629.21 | 240,718.49 |
 
-For comparison, the best set of hand-written rules we could design cost 196,675 on the same days and sent 16.35% of all payments to review. Reviewing everything would cost 1,202,642, and blocking nothing would cost over 1.36 billion.
+A missed fraud always costs its amount. For PaySim v3 and IEEE-CIS v1 a wrongful block costs 5 and a review 1. For IEEE-CIS v2 a wrongful block costs the larger of 25 or 10% of the amount, a review costs 3, and the thresholds send at most 10% of transactions to review on the days they were chosen on. So compare costs within a row, not across rows: under v2's costs, v1 would cost 234,674.56.
+
+PaySim scores higher because its simulator leaves a trace in the account balances (see [limitations](#limitations)). IEEE-CIS is real card data from Vesta, with no balances. On Kaggle's own unlabelled IEEE-CIS test set, v2 scored ROC-AUC 0.955718 (public) and 0.924532 (private). The IEEE-CIS write-ups are [v1](reports/ieee_cis/REPORT.md), [v2](reports/ieee_cis/model_v2/REPORT.md) and the [comparison with PaySim](reports/cross_dataset.md).
 
 Read the [limitations](#limitations) before quoting any of this. The short version: PaySim is simulated, and the model leans on a quirk of the simulator.
 
@@ -108,7 +110,7 @@ All 21,600 transactions sent were stored. One thing that surprised us: with thre
 
 ## The dashboard
 
-The dashboard is for a fraud team. Analysts work the review queue, admins change policy and models.
+The dashboard is for a fraud team. Analysts work the review queue, admins change policy and models. The top bar switches between PaySim and IEEE-CIS, and every page shows the chosen dataset's model and numbers.
 
 <table>
   <tr>
@@ -121,13 +123,16 @@ The dashboard is for a fraud team. Analysts work the review queue, admins change
   </tr>
 </table>
 
-- **Overview:** fraud loss prevented, money waiting in the queue, step-up and false-block rates, drift alerts.
-- **Live feed:** decisions from the streaming pipeline as they are stored.
-- **Review queue and case pages:** why a payment was flagged (SHAP), the recipient's history, similar past cases, and approve, decline or escalate with a required note. Every verdict becomes a training label.
-- **Threshold simulator:** move the thresholds or the costs and see cost, missed fraud and workload change.
-- **Model lab:** v1 to v3, the leaderboard with intervals, PR and calibration curves.
-- **Monitoring:** feature drift (PSI), operating rates and the retraining gate's decisions.
-- **Policy, batch scoring, API keys, audit log and reports.**
+- **Overview:** fraud caught, money saved against the best rules, review rate, wrongful blocks, the decision mix over time and drift status.
+- **Live feed:** transactions replayed through the real model one by one, with the true label beside each decision. PaySim also has guided scenarios and batch scoring of a CSV file.
+- **Review queue and case pages:** why a payment was flagged (SHAP), the recipient's or card's history, similar past cases, and approve, decline or escalate with a required note.
+- **Results:** PaySim v3, IEEE-CIS v1 and IEEE-CIS v2 side by side, with PR curves, cost against the best rules, and known against new cards for IEEE-CIS.
+- **Model lab:** the leaderboard, ablations, version history and calibration.
+- **Threshold simulator:** move the thresholds, the review cap or the costs and see cost, missed fraud and workload change.
+- **Monitoring:** feature drift (PSI), operating rates and the retraining gate.
+- **Settings:** policy, API keys, the audit log, system status and about.
+
+The IEEE-CIS replay, review queue, case pages and simulator run only on a computer with the data. Kaggle's competition rules do not allow sharing the data or anything built from its rows, so the public demo shows IEEE-CIS's summary results only.
 
 Screenshots of every page are in [docs/screenshots](docs/screenshots).
 
@@ -262,7 +267,7 @@ FRAUD_TEST_DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/fraud_
 
 ## Limitations
 
-**The model leans on the simulator.** Its strongest inputs compare an account's balance before and after a payment. In the model v2 study, removing them dropped PR-AUC from 0.8632 to 0.5028. In PaySim that pattern comes from the simulator's bookkeeping, so these results are an upper bound for this dataset, not a forecast for real payments. Testing on real card data (IEEE-CIS) is the next step.
+**The model leans on the simulator.** Its strongest inputs compare an account's balance before and after a payment. In the model v2 study, removing them dropped PR-AUC from 0.8632 to 0.5028. In PaySim that pattern comes from the simulator's bookkeeping, so these results are an upper bound for this dataset, not a forecast for real payments. On real card data (IEEE-CIS) the best model, v2, reaches a PR-AUC of 0.6542.
 
 **The held-out days are not brand new.** Model v1 was tuned on them and v2 was scored on them. Model v3 made every choice on earlier days and scored them once, but they had been seen before.
 

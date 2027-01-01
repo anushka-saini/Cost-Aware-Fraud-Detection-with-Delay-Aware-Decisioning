@@ -78,7 +78,7 @@ On day 13 (Platt fitted on days 11–12): Brier score 0.000137, expected calibra
 
 ### Where it catches fraud
 
-Every fraud on days 14–16 was sent to review or blocked, in every transaction type and every amount quartile. How much is blocked at once, and how much legitimate traffic is reviewed, differs by group; the Explainability page shows the table. Source: `breakdown_by_type_and_amount` (`scripts/breakdown_by_type_and_amount.py`).
+Every fraud on days 14–16 was sent to review or blocked, in every transaction type and every amount quartile. How much is blocked at once, and how much legitimate traffic is reviewed, differs by group; the Model lab's Explanations tab shows the table. Source: `breakdown_by_type_and_amount` (`scripts/breakdown_by_type_and_amount.py`).
 
 ## Failure modes
 
@@ -98,7 +98,7 @@ Adding 500 is enough: 113 frauds are allowed and the cost goes up more than 400 
 
 **4. Few frauds.** 822 frauds on the held-out days. The intervals above are wide for that reason, and small differences between models are not real differences.
 
-**5. Wrongful blocks.** 3 legitimate transactions were blocked on days 14–16. The Explainability page walks through one of them.
+**5. Wrongful blocks.** 3 legitimate transactions were blocked on days 14–16. The Live feed's guided scenarios walk through one of them.
 
 **6. Assumed costs.** 5 and 1 are assumptions, not business figures. With different costs, other thresholds would be cheaper.
 

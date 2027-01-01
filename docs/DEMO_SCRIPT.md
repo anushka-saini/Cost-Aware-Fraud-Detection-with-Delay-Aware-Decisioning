@@ -11,7 +11,7 @@ Do this at least ten minutes before your slot, on the machine you will present f
 3. Terminal 2: `cd dashboard` then `npm run dev`
 4. Open http://localhost:5173 and sign in as **admin** / `admin123`.
 5. Go to **Live feed**, set the speed to **20 per second**, press **Restart**, let it run for about 30 seconds, then **Stop**. This fills the review queue and the audit log so no page is empty.
-6. Open the **Threshold simulator**, the **Explainability** page and the **Model lab** once each so their data is cached.
+6. Open the **Threshold simulator**, the **Live feed**'s **Guided scenarios** tab and the **Model lab** once each so their data is cached.
 7. Open a third terminal in the project root, run `python scripts/retrain.py --as-of-day 16 --maturity-days 2` once (about four and a half minutes on the laptop, plugged in), and leave the terminal open. The Model lab then already has a gate decision to show if the live run is slow.
 8. Turn on **presentation mode** (the screen icon in the top bar). It makes everything larger for the back row.
 9. Leave the browser on the **Overview** page, in light mode.
@@ -64,7 +64,7 @@ Do not add `--promote`: without it the job only reports its decision and never c
 
 ### 2:00 Explainability: where it goes wrong (40 seconds)
 
-Click **Explainability**, then scenario **5, A legitimate transaction that was blocked**.
+Click **Live feed**, then the **Guided scenarios** tab and scenario **5, A legitimate transaction that was blocked**.
 
 > "I picked these five transactions by fixed rules, and two of them are mistakes on purpose. This is a real customer the model blocked. The biggest push came from a mismatch in the sender's balance, which is the signal it relies on most. That honesty matters more than a perfect-looking demo."
 
@@ -154,7 +154,7 @@ Work down this list. Do not debug in front of the audience.
 
 1. **The dashboard shows "Could not reach the API".** The API terminal has stopped. Restart it with `uvicorn fraud.service.app:app --port 8000` and refresh. It takes about ten seconds.
 2. **The live feed will not connect, but other pages work.** Skip the feed. The review queue already holds cases from your warm-up run; go straight to a case.
-3. **The dashboard will not load at all.** Run `streamlit run demos/streamlit_app.py` and use the scenario buttons: the same five transactions as the Explainability page. Then switch to the screenshots.
+3. **The dashboard will not load at all.** Run `streamlit run demos/streamlit_app.py` and use the scenario buttons: the same five transactions as the Live feed's guided scenarios. Then switch to the screenshots.
 4. **Nothing runs.** Present from `docs/screenshots/`, in this order: `02-overview`, `03-live-feed`, `05-case-detail`, `13-explainability`, `06-threshold-simulator`, `08-model-lab`. The same script works over the screenshots.
 
 Keep `docs/screenshots/` open in a second window before you start, so the fallback is one Alt-Tab away.
