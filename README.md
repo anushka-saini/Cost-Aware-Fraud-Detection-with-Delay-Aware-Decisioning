@@ -1,10 +1,10 @@
 # Cost-Aware Fraud Detection
 
-A fraud detection system for mobile-money payments, built on the PaySim dataset (6.36 million transactions).
+A fraud detection system for payments, built on PaySim (6.36 million simulated mobile-money transactions) and tested on IEEE-CIS (real card payments).
 
 [![CI](https://github.com/anushka-saini/Cost-Aware-Fraud-Detection-with-Delay-Aware-Decisioning/actions/workflows/ci.yml/badge.svg)](https://github.com/anushka-saini/Cost-Aware-Fraud-Detection-with-Delay-Aware-Decisioning/actions/workflows/ci.yml)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab)](pyproject.toml)
-[![Live demo: coming soon](https://img.shields.io/badge/live_demo-coming_soon-lightgrey)](#live-demo)
+[![Live demo: online](https://img.shields.io/badge/live_demo-online-2ea44f)](https://fraud-dashboard-ten-gray.vercel.app)
 
 <p align="center"><img src="docs/media/step-up-to-review-queue.gif" width="880" alt="A payment in the demo payments app gets STEP_UP, the customer cancels the check, and the case appears in the dashboard's review queue"></p>
 
@@ -18,11 +18,13 @@ The full write-up, with the method, results and limitations, is in the [project 
 
 | | Link |
 |---|---|
-| Payments app | coming soon |
-| Dashboard | coming soon |
-| API docs | coming soon |
+| Payments app | https://fraud-payments-demo.vercel.app |
+| Dashboard | https://fraud-dashboard-ten-gray.vercel.app |
+| API docs | https://fraud-api-qaik.onrender.com/docs |
 
 Sign in to the dashboard as `analyst` / `analyst123`.
+
+The API runs on a free server that sleeps when nobody uses it, so the first page can take about two minutes to load.
 
 ## Results
 
@@ -304,4 +306,4 @@ Every number in this README is in `results/paysim/metrics.json` or `results/metr
 
 ## Credits
 
-Built by Anushka Saini with Nihit Gautam. PaySim data by E. A. Lopez-Rojas, A. Elmir and S. Axelsson ([Kaggle](https://www.kaggle.com/datasets/ealaxi/paysim1)).
+Built by Anushka Saini. The first PaySim version began as a course project with Nihit Gautam. PaySim data by E. A. Lopez-Rojas, A. Elmir and S. Axelsson ([Kaggle](https://www.kaggle.com/datasets/ealaxi/paysim1)).
