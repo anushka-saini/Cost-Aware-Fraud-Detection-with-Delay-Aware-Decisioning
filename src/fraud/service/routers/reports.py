@@ -32,9 +32,20 @@ def _report_order(path: Path) -> tuple:
     return position, path.stem
 
 
+def _report_path(dataset_dir: Path, name: str) -> Path | None:
+    """reports/<dataset>/<name>.md, or a folder's own report: reports/<dataset>/<name>/REPORT.md."""
+    for path in (dataset_dir / f"{name}.md", dataset_dir / name / "REPORT.md"):
+        if path.is_file():
+            return path
+    return None
+
+
 def _reports(dataset_dir: Path) -> list[dict]:
     files = sorted(dataset_dir.glob("*.md"), key=_report_order)
-    return [{"name": p.stem, "title": _title(p)} for p in files]
+    folders = sorted(p for p in dataset_dir.iterdir() if p.is_dir() and (p / "REPORT.md").is_file())
+    listed = [{"name": p.stem, "title": _title(p)} for p in files]
+    listed += [{"name": p.name, "title": _title(p / "REPORT.md")} for p in folders]
+    return listed
 
 
 def _dataset_dir(dataset: str) -> Path:
@@ -59,8 +70,8 @@ def list_reports():
 def read_report(dataset: str, name: str):
     """One report's Markdown. Figures it links to are under /ops/reports/{dataset}/figures/."""
     folder = _dataset_dir(dataset)
-    path = folder / f"{name}.md"
-    if not SAFE_NAME.match(name) or not path.is_file():
+    path = _report_path(folder, name) if SAFE_NAME.match(name) else None
+    if path is None:
         raise HTTPException(404, f"No report {name!r} for {dataset}")
     return {"dataset": dataset, "name": name, "title": _title(path), "markdown": path.read_text(encoding="utf-8"),
             "updated_at": path.stat().st_mtime}

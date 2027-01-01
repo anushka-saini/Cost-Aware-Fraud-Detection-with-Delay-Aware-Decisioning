@@ -45,6 +45,22 @@ def results_final_model(user: User = Depends(any_user)):
     return build_final_model_summary()
 
 
+@router.get("/compare")
+def results_compare(user: User = Depends(any_user)):
+    """PaySim v3, IEEE-CIS v1 and IEEE-CIS v2 on their test days, for the Results page (summary numbers only)."""
+    from fraud.reporting import build_results_comparison
+
+    return build_results_comparison()
+
+
+@router.get("/datasets/ieee_cis/v2")
+def ieee_cis_v2_results(user: User = Depends(any_user)):
+    """IEEE-CIS model v2's recorded results (summary numbers only), for its Overview, Model lab and Monitoring."""
+    from fraud.reporting import build_ieee_cis_v2_summary
+
+    return build_ieee_cis_v2_summary()
+
+
 @router.get("/datasets/{dataset}")
 def dataset_results(dataset: str, user: User = Depends(any_user)):
     """A second dataset's results (summary numbers only), for the Model lab's IEEE-CIS tab."""

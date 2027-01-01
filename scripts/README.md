@@ -35,6 +35,7 @@ recorded, using the stage code, and checks them to within 1e-6
 | `start_api.sh` | starts the API in its container: migrations, the one-time setup, then the workers |
 | `make_demo_sample.py`, `build_demo_data.py`, `build_simulator_data.py` | demo data: `data/demo/demo_sample.csv` for the Streamlit demo, `api/data/` for the replay, `results/simulator/` for the threshold simulator |
 | `record_deployment.py` | records a deployment in the metrics file |
+| `record_test_day_curves.py` | the dashboard's Results page: PR and ROC curve points on each model's test days (`test_day_curves` in `results/paysim/metrics.json`, `model_v2_test_day_curves` in `results/ieee_cis/metrics.json`) and IEEE-CIS v2's decisions by day. It only redraws recorded results: its PR-AUCs must equal the final tests' |
 
 ## IEEE-CIS checks outside the stages
 

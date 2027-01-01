@@ -316,3 +316,124 @@ def build_dataset_summary(dataset: str) -> dict:
         "registered": package.get("registered"),
         "sources": sources,
     }
+
+
+RESULTS_SECTIONS = {
+    "paysim": ["final_test_reproduction", "test_day_curves"],
+    "ieee_cis": ["final_test", "model_v2_decisions", "model_v2_test_days", "model_v2_test_day_curves",
+                 "model_v2_by_card_age"],
+}
+
+
+def _caught(point: dict, n_fraud: int) -> int:
+    return n_fraud - point["fraud_allowed"]
+
+
+def _stage_07_side(final: dict, key: str, label: str, dataset: str, curve: dict) -> dict:
+    """A model scored by stage 07, at the thresholds stage 06 approved, against the best rule."""
+    point = final["challenger"]["operating_point"]
+    rules = final["rules_on_test"]
+    best = next(r for r in rules["rules"] if r["key"] == rules["best_rule"])
+    return {
+        "key": key, "label": label, "dataset": dataset, "days": [min(final["days"]), max(final["days"])],
+        "n_rows": final["n_rows"], "n_fraud": final["n_fraud"],
+        "pr_auc": _with_interval(final["challenger"]["pr_auc"], "pr_auc"),
+        "roc_auc": _with_interval(final["challenger"]["roc_auc"], "roc_auc"),
+        "costs": {"missed_fraud": "its amount", "false_block": f"{rules['costs']['wrongful_block']:g}",
+                  "review": rules["costs"]["review"]},
+        "review_cap": None,
+        "total_cost": point["total_cost"],
+        "best_rule": {"label": best["label"], "total_cost": best["test"]["total_cost"]},
+        "fraud_caught": _caught(point, final["n_fraud"]),
+        "review_rate": rules["model_reference"]["test"]["review_rate"],
+        "legit_blocked": point["legit_blocked"],
+        "pr_curve": curve["pr"],
+    }
+
+
+def build_results_comparison() -> dict:
+    """PaySim v3, IEEE-CIS v1 and IEEE-CIS v2 on their test days, for the dashboard's Results page.
+
+    Every number is read from results/paysim/metrics.json, results/ieee_cis/metrics.json
+    and results/metrics.json. Only aggregate numbers: IEEE-CIS's licence forbids sharing its rows.
+    """
+    metrics = {dataset: load_metrics(dataset) for dataset in RESULTS_SECTIONS}
+    missing = [f"{d}:{s}" for d, sections in RESULTS_SECTIONS.items() for s in sections if s not in metrics[d]]
+    if missing:
+        return {"available": False, "missing_sections": missing}
+    paysim, ieee = metrics["paysim"], metrics["ieee_cis"]
+    curves = ieee["model_v2_test_day_curves"]["models"]
+
+    test = ieee["model_v2_test_days"]
+    decisions = ieee["model_v2_decisions"]
+    main = f"cap_{test['main_review_cap']:g}"
+    at_cap = test["under_v2_costs"][main]
+    v2_point = at_cap["v2"]
+    block = decisions["costs"]["false_block"]
+    v2 = {
+        "key": "ieee_cis_v2", "label": "IEEE-CIS v2", "dataset": "ieee_cis", "days": test["days"],
+        "n_rows": test["n_rows"], "n_fraud": test["n_fraud"],
+        "pr_auc": _with_interval(test["ranking"]["v2"]["pr_auc"], "pr_auc"),
+        "roc_auc": _with_interval(test["ranking"]["v2"]["roc_auc"], "roc_auc"),
+        "costs": {"missed_fraud": "its amount",
+                  "false_block": f"the larger of {block['at_least']:g} or {100 * block['share_of_amount']:g}% of the amount",
+                  "review": decisions["costs"]["review"]},
+        "review_cap": test["main_review_cap"],
+        "total_cost": v2_point["total_cost"],
+        "best_rule": {"label": "Rule engine (both rules)", "total_cost": at_cap[test["best_rule"]]["total_cost"]},
+        "fraud_caught": v2_point["fraud_caught"],
+        "review_rate": v2_point["review_rate"],
+        "legit_blocked": v2_point["legit_blocked"],
+        "pr_curve": curves["v2"]["pr"],
+    }
+    v1_under_v2_costs = {k: at_cap["v1"][k] for k in ("total_cost", "fraud_caught", "review_rate", "legit_blocked")}
+
+    balance = load_metrics()["balance_feature_study"]
+    by_card = ieee["model_v2_by_card_age"]
+    without = ieee.get("model_v2_without_matured_labels")
+    kaggle = ieee.get("model_v2_kaggle")
+    sources = {f"{d}:{s}": metrics[d][s]["_source"] for d, sections in RESULTS_SECTIONS.items() for s in sections}
+    return {
+        "available": True,
+        "models": [
+            _stage_07_side(paysim["final_test_reproduction"], "paysim_v3", "PaySim v3", "paysim",
+                           paysim["test_day_curves"]["models"]["v3"]),
+            _stage_07_side(ieee["final_test"], "ieee_cis_v1", "IEEE-CIS v1", "ieee_cis", curves["v1"]),
+            v2,
+        ],
+        "pr_note": ieee["model_v2_test_day_curves"]["pr_note"],
+        "v1_under_v2_costs": v1_under_v2_costs,
+        "card_age": {"review_cap": by_card["review_cap"], "rule": by_card["card_rule"],
+                     "groups": {who: [{"group": g, **r} for g, r in by_card[who].items()] for who in ("v2", "v1")}},
+        "without_matured_labels": None if not without else {
+            "pr_auc": _with_interval(without["test_days"]["pr_auc"], "pr_auc"),
+            "share_of_gain": without["test_days"]["share_of_v2_pr_auc_gain_over_v1_lost_without_them"],
+        },
+        "kaggle": None if not kaggle else {k: kaggle[k] for k in ("public_score", "private_score", "reported_on")},
+        "paysim_balance": {"with": balance["with_balance_features"]["pr_auc"],
+                           "without": balance["without_balance_features"]["pr_auc"]},
+        "sources": sources,
+    }
+
+
+IEEE_CIS_V2_SECTIONS = ["model_v2_features", "model_v2_feature_ablation", "model_v2_tuning", "model_v2_models",
+                        "model_v2_decisions", "model_v2_test_days", "model_v2_test_day_curves", "model_v2_by_card_age"]
+IEEE_CIS_V2_OPTIONAL = ["model_v2_without_matured_labels", "model_v2_label_delay", "model_v2_kaggle"]
+
+
+def _without_stamps(section: dict) -> dict:
+    return {k: v for k, v in section.items() if not k.startswith("_")}
+
+
+def build_ieee_cis_v2_summary() -> dict:
+    """IEEE-CIS model v2's recorded sections as they are, for the dashboard (summary numbers only)."""
+    metrics = load_metrics("ieee_cis")
+    missing = [s for s in IEEE_CIS_V2_SECTIONS if s not in metrics]
+    if missing:
+        return {"available": False, "missing_sections": missing}
+    present = [s for s in [*IEEE_CIS_V2_SECTIONS, *IEEE_CIS_V2_OPTIONAL] if s in metrics]
+    out = {s.removeprefix("model_v2_"): _without_stamps(metrics[s]) for s in present}
+    out["features"] = {k: out["features"][k] for k in ("card_identity_separation_days_1_121", "v_reduction")
+                       if k in out["features"]}
+    out["features"]["v_reduction"] = {k: v for k, v in out["features"]["v_reduction"].items() if k != "kept"}
+    return {"available": True, **out, "sources": {s: metrics[s]["_source"] for s in present}}
