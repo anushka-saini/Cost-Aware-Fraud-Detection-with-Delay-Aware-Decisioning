@@ -46,6 +46,42 @@ Three things cause this:
 - A wrongful block that costs too little. At 5, turning away a good customer is priced like five reviews, far below what it costs in lost sales and trust.
 - No limit on review capacity. The cost rule assumes any number of transactions can be reviewed.
 
-## What model v2 changes
+## Model v2
 
-IEEE-CIS model v2 keeps v1 and its test as recorded and fixes the costs before any v2 test. A wrongful block will cost the larger of 25 or 10% of the amount, a review 3, and the review rate will be capped (5%, 10% and 20%, with 10% the main setting). v1 will be scored under the same costs and caps, so the two can be compared fairly. Every v2 choice will be made on monthly folds inside days 1–151.
+IEEE-CIS model v2 keeps v1 and its test as recorded. Its costs were written down before any v2 model was trained: a wrongful block costs the larger of 25 or 10% of the amount, a review 3, and the review rate is capped at 5%, 10% or 20%, with 10% the main setting. Every v2 choice was made on monthly folds inside days 1–151. The full report is `reports/ieee_cis/model_v2/REPORT.md`.
+
+Two groups of inputs did most of the work: Vesta's C and V columns (validation PR-AUC +0.1264) and a card's confirmed frauds once their labels are 30 days old (+0.0504). The model is a rank blend of LightGBM and XGBoost.
+
+On days 152–182, which v1's test had already used, v2 reached PR-AUC 0.6542 [0.6396, 0.6706] against v1's 0.3702, and ROC-AUC 0.9382 [0.9344, 0.9428]. At the main review cap:
+
+| | IEEE-CIS v2 | IEEE-CIS v1 |
+|---|---|---|
+| Total cost | 114,629.21 | 234,674.56 |
+| Fraud caught | 2,559 of 3,114 | 1,951 of 3,114 |
+| Review rate | 11.65% | 12.50% |
+| Wrongful blocks | 49 | 28 |
+
+v2 cost 120,045.35 less, interval [−137,706.51, −101,203.48]. The review rate went over the 10% cap because the thresholds were set on the calibration days and more transactions scored high on the test days. Under v1's own costs, v2 also cost less: 49,856.63 against 74,540.54.
+
+Known and new cards, at the main review cap. A card counts as known if it was seen before day 152.
+
+| | Rows | PR-AUC | Fraud caught | Review rate | Wrongful blocks |
+|---|---|---|---|---|---|
+| v2, known cards | 40,361 | 0.8243 [0.7974, 0.8458] | 671 of 773 | 3.18% | 4 |
+| v2, new cards | 48,965 | 0.5818 [0.5576, 0.6019] | 1,888 of 2,341 | 18.64% | 45 |
+| v1, known cards | 40,361 | 0.3086 [0.2722, 0.3448] | 403 of 773 | 7.89% | 1 |
+| v1, new cards | 48,965 | 0.3931 [0.3706, 0.4111] | 1,548 of 2,341 | 16.30% | 27 |
+
+Fraud on new cards is harder to catch inside the review cap. v1's 97.05% on new cards came from reviewing 69.48% of legitimate transactions.
+
+## How much of v2 rests on matured labels
+
+The same blend, fitted without the three matured-label inputs and given thresholds on the calibration days in the same way, reached PR-AUC 0.5705 [0.5573, 0.5908] on days 152–182. That is still far above v1's 0.3702, and its cost at the main cap was 126,613.72, which is 108,060.84 less than v1's. But 29.48% of v2's PR-AUC gain over v1 rests on those inputs, and the gain is almost all on known cards: their PR-AUC is 0.8243 with the inputs and 0.5431 without them. On new cards it barely moves (0.5818 and 0.5842).
+
+This gain may partly come from how Vesta labelled the data, not from fraud itself. Once a card had a confirmed fraud, Vesta often marked that card's later transactions as fraud too. A model that knows a card's earlier fraud can then predict those labels easily, and a real fraud team might not see the same gain. The safer reading of v2's improvement over v1 is the version without matured labels.
+
+If labels arrived after 90 days instead of 30, the same model's PR-AUC would fall to 0.6096 [0.5955, 0.6274]. That is still well above v1's.
+
+## Kaggle's test set
+
+As an independent check, v2 was retrained on all 182 labelled days and scored on Kaggle's unlabelled test file. Kaggle reported ROC-AUC 0.955718 on its public split and 0.924532 on its private split. Every input uses earlier rows only, which many leaderboard solutions did not.
