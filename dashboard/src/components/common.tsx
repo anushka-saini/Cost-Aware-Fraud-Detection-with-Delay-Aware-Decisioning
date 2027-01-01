@@ -1,8 +1,12 @@
 import { AlertTriangle, Ban, CheckCircle2, CircleAlert, CircleCheck, Eye, Inbox, RefreshCw, TriangleAlert } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { createContext, type ReactNode, useContext } from 'react'
 import type { Level, Tier } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Button, Card, Skeleton } from './ui'
+
+// A page shown as a tab of another page keeps its description and buttons but not its title.
+const Embedded = createContext(false)
+export const EmbeddedPage = ({ children }: { children: ReactNode }) => <Embedded.Provider value>{children}</Embedded.Provider>
 
 // Tier colours are reserved for these three decisions and never appear
 // without the icon and the word.
@@ -49,6 +53,16 @@ export const StatusBadge = ({ status }: { status: string }) => (
 )
 
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
+  const embedded = useContext(Embedded)
+  if (embedded) {
+    if (!description && !actions) return null
+    return (
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        {description ? <p className="max-w-3xl text-[13px] text-secondary">{description}</p> : <span />}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+    )
+  }
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
@@ -71,9 +85,10 @@ export function Kpi({ label, value, hint, children }: { label: string; value: Re
   )
 }
 
-export function LoadingState({ rows = 4, className }: { rows?: number; className?: string }) {
+export function LoadingState({ rows = 4, className, label }: { rows?: number; className?: string; label?: string }) {
   return (
-    <div className={cn('space-y-2', className)} role="status" aria-label="Loading">
+    <div className={cn('space-y-2', className)} role="status" aria-label={label ?? 'Loading'}>
+      {label && <p className="text-[13px] text-secondary">{label}</p>}
       {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-9 w-full" />)}
     </div>
   )
@@ -103,11 +118,11 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 }
 
 // One wrapper so every data view has the same three states.
-export function Async<T>({ query, children, rows, empty }: {
+export function Async<T>({ query, children, rows, empty, loading }: {
   query: { data: T | undefined; isPending: boolean; error: unknown; refetch: () => void }
-  children: (data: T) => ReactNode; rows?: number; empty?: (data: T) => boolean
+  children: (data: T) => ReactNode; rows?: number; empty?: (data: T) => boolean; loading?: string
 }) {
-  if (query.isPending) return <LoadingState rows={rows} className="p-4" />
+  if (query.isPending) return <LoadingState rows={rows} className="p-4" label={loading} />
   if (query.error || query.data === undefined) return <ErrorState error={query.error} onRetry={query.refetch} />
   if (empty?.(query.data)) return null
   return <>{children(query.data)}</>

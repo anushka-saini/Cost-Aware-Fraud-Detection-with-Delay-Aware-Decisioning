@@ -1,3 +1,5 @@
+import type { ResultModel } from './results'
+
 // Locally, requests go through the Vite proxy: /api -> the FastAPI service.
 // A hosted dashboard (static files, e.g. on Vercel) calls the API directly:
 // build it with VITE_API_URL=https://your-api.example.com
@@ -39,7 +41,7 @@ export interface CaseRow {
 }
 export interface CaseList { total: number; limit: number; offset: number; counts_by_status: Record<string, number>; cases: CaseRow[] }
 
-export interface Contribution { feature: string; label: string; feature_value: number | boolean; shap_value: number }
+export interface Contribution { feature: string; label: string; feature_value: number | boolean | null; shap_value: number }
 export interface Explanation { base_value: number; units: 'probability' | 'log-odds'; contributions: Contribution[] }
 export interface AuditRow {
   id: number; at: string; actor: string; role: string; action: string; entity_type: string; entity_id: string
@@ -435,6 +437,119 @@ export interface ApiClient {
 export interface ReportList { datasets: { dataset: string; reports: { name: string; title: string }[] }[] }
 export interface Report { dataset: string; name: string; title: string; markdown: string; updated_at: number }
 
+// Results page (GET /ops/results/compare): PaySim v3, IEEE-CIS v1 and v2 on their test days.
+export type { ResultModel }
+export interface PrAuc { pr_auc: number; ci_low: number; ci_high: number }
+export interface RocAuc { roc_auc: number; ci_low: number; ci_high: number }
+export interface CardAgeGroup {
+  group: string; n_rows: number; n_fraud: number; pr_auc: PrAuc
+  fraud_caught: number; recall: number; review_rate: number; legit_blocked: number; total_cost: number
+}
+export interface ResultsComparison {
+  available: boolean; missing_sections?: string[]
+  models: ResultModel[]; pr_note: string
+  v1_under_v2_costs: { total_cost: number; fraud_caught: number; review_rate: number; legit_blocked: number }
+  card_age: { review_cap: number; rule: string; groups: Record<'v2' | 'v1', CardAgeGroup[]> }
+  without_matured_labels: { pr_auc: Interval; share_of_gain: number } | null
+  kaggle: { public_score: number; private_score: number; reported_on: string } | null
+  paysim_balance: { with: number; without: number }
+  sources: Record<string, string>
+}
+
+// IEEE-CIS model v2's recorded sections (GET /ops/results/datasets/ieee_cis/v2), as recorded.
+export interface CapPoint {
+  total_cost: number; n_fraud: number; fraud_caught: number; recall: number; review_rate: number; legit_blocked: number
+  t_review: number; t_block: number
+}
+export interface IeeeCisDay {
+  day: number; n_rows: number; n_fraud: number; approve: number; review: number; block: number
+  fraud_caught: number; legit_blocked: number; review_rate: number; total_cost: number
+}
+export interface AblationRow {
+  group: string; added?: string; n_features?: number; kept?: boolean; pr_auc?: PrAuc; roc_auc?: RocAuc
+  pr_auc_difference_vs_without?: number
+}
+export interface IeeeCisV2 {
+  available: boolean; missing_sections?: string[]
+  features: {
+    card_identity_separation_days_1_121: { n_cards: number; n_rows: number; share_of_repeated_cards_with_one_label: number }
+    v_reduction: { n_columns: number; n_groups: number; n_kept: number }
+  }
+  feature_ablation: {
+    rule: string; validation_days: [number, number][]; n_validation_rows: number; n_validation_fraud: number
+    n_features_chosen: number; rows: AblationRow[]
+  }
+  tuning: {
+    proposed: string; best_single_model: string
+    families: Record<string, { trials_complete?: number; trials_pruned?: number; validation_pooled: { pr_auc: PrAuc; roc_auc: RocAuc } }>
+    blend: { weights: Record<string, number>; kept: boolean; pr_auc_difference_blend_minus_best_single: Test
+      weights_chosen_on_validation_days: [number, number]; tested_on_validation_days: [number, number] }
+  }
+  models: {
+    trained_on_days: [number, number]; scored_on_days: [number, number]; n_rows: number; n_fraud: number; proposed: string
+    models: Record<string, { pr_auc: PrAuc; roc_auc: RocAuc }>
+    v1: { model: string; pr_auc: PrAuc; roc_auc: RocAuc }
+    proposed_minus_v1: { pr_auc: Test }
+  }
+  decisions: {
+    days: [number, number]; costs: { false_block: { at_least: number; share_of_amount: number }; review: number }
+    threshold_rule: string; main_review_cap: number
+    calibration: { method: string
+      check_day_metrics: Record<string, { brier: number; ece: number; mean_predicted: number; base_rate: number }>
+      after: { brier: number; ece: number; mean_predicted: number; base_rate: number } }
+    v2: Record<string, CapPoint>; v1: { calibration: string; points: Record<string, CapPoint> }
+  }
+  test_days: {
+    days: [number, number]; n_rows: number; n_fraud: number; note: string; main_review_cap: number; best_rule: string
+    ranking: Record<string, { pr_auc: PrAuc; roc_auc: RocAuc }>
+    v2_minus_v1: { pr_auc: Test; roc_auc: Test }
+    under_v2_costs: Record<string, Record<string, CapPoint>>
+    pr_auc_by_week: { days: [number, number]; n_rows: number; n_fraud: number; v2_pr_auc: number; v1_pr_auc: number }[]
+    drift_top_features: {
+      reference_days: [number, number]
+      features: { feature: string; psi_of_present_values: number; missing_share_reference: number; missing_share_test: number }[]
+    }
+    explanations: { model: string; top_features: { feature: string; mean_abs_shap: number; reason: string }[] }
+    registration: { conditions: Record<string, boolean>; registered: string | null }
+  }
+  test_day_curves: { by_day: IeeeCisDay[]; review_cap: number; thresholds: { t_review: number; t_block: number } }
+  by_card_age: Record<'v2' | 'v1', Record<string, CardAgeGroup>>
+  without_matured_labels?: {
+    test_days: { pr_auc: PrAuc; share_of_v2_pr_auc_gain_over_v1_lost_without_them: number; v2_minus_this: Test }
+  }
+  label_delay?: { delays: { delay_days: number; pr_auc: PrAuc; share_of_rows_with_a_matured_label: number }[] }
+  kaggle?: { public_score: number; private_score: number; reported_on: string }
+  sources: Record<string, string>
+}
+
+// IEEE-CIS replay on this computer (/ops/ieee-cis), refused in the public demo.
+export type IeeeTier = 'approve' | 'review' | 'block'
+export interface IeeeEvent {
+  position: number; transaction_id: number; fraud_probability: number; tier: IeeeTier; actual_fraud: number
+  scored_at: string; day: number; amount: number; product: string; card: string
+}
+export interface IeeeCounts {
+  n: number; fraud: number; approve: number; review: number; block: number; caught: number; missed: number; wrongful_blocks: number
+}
+export interface IeeeLocalStatus { available: boolean; reason?: string; loaded?: boolean }
+export interface IeeeReplayState {
+  model: string; thresholds: { t_review: number; t_block: number }; review_cap: number; days: [number, number]
+  n_rows: number; n_fraud: number; replayed: IeeeCounts; events: IeeeEvent[]
+}
+export interface IeeeCase extends IeeeEvent {
+  thresholds: { t_review: number; t_block: number }; model: string
+  explanation: { base_value: number; units: 'log-odds'; model: string
+    contributions: { feature: string; label: string; shap_value: number; feature_value: number | null }[] }
+  card_history: { transaction_id: number; day: number; amount: number; product: string; label: string }[]
+  similar_cases: { transaction_id: number; day: number; amount: number; fraud_probability: number; label: string }[]
+  decisions: { id: number; action: string; note: string; actor: string; role: string; created_at: string }[]
+}
+export interface IeeeSimulatorData {
+  days: [number, number]; model: string; thresholds: { t_review: number; t_block: number }; review_cap: number
+  costs: { false_block: { at_least: number; share_of_amount: number }; review: number }
+  probability: number[]; label: number[]; amount: number[]
+}
+
 export const reportFigureUrl = (dataset: string, file: string) => `${BASE}/ops/reports/${dataset}/${file}`
 
 async function download(path: string) {
@@ -488,6 +603,18 @@ export const api = {
     post<ApiClient & { api_key: string }>('/ops/api-keys', { name, rate_limit_per_minute }),
   rotateClient: (id: number) => post<ApiClient & { api_key: string }>(`/ops/api-keys/${id}/rotate`, {}),
   revokeClient: (id: number) => post<ApiClient>(`/ops/api-keys/${id}/revoke`, {}),
+  compare: () => request<ResultsComparison>('/ops/results/compare'),
+  ieeeCisV2: () => request<IeeeCisV2>('/ops/results/datasets/ieee_cis/v2'),
+  ieeeLocalStatus: () => request<IeeeLocalStatus>('/ops/ieee-cis/status'),
+  ieeeReplay: () => request<IeeeReplayState>('/ops/ieee-cis/replay'),
+  ieeeReplayNext: (count: number) =>
+    post<{ events: IeeeEvent[]; replayed: IeeeCounts; finished: boolean }>(`/ops/ieee-cis/replay/next${query({ count })}`, {}),
+  ieeeReplayReset: () => post<{ replayed: IeeeCounts }>('/ops/ieee-cis/replay/reset', {}),
+  ieeeQueue: () => request<{ cases: IeeeEvent[]; replayed: IeeeCounts }>('/ops/ieee-cis/queue'),
+  ieeeCase: (id: number) => request<IeeeCase>(`/ops/ieee-cis/cases/${id}`),
+  ieeeDecide: (id: number, action: string, note: string) =>
+    post<{ decisions: IeeeCase['decisions'] }>(`/ops/ieee-cis/cases/${id}/decision`, { action, note }),
+  ieeeSimulator: () => request<IeeeSimulatorData>('/ops/ieee-cis/simulator'),
   reports: () => request<ReportList>('/ops/reports'),
   report: (dataset: string, name: string) => request<Report>(`/ops/reports/${dataset}/${name}`),
   auditCsv: async (params: { actor?: string; action?: string; q?: string }) => {

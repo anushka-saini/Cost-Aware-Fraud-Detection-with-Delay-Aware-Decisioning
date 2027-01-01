@@ -7,13 +7,13 @@ const TOWARD = 'var(--block)'      // pushes the score toward fraud
 const AWAY = 'var(--series-1)'     // pushes it away
 const MAX_ROWS = 9
 
-const featureValue = (value: number | boolean) =>
-  typeof value === 'boolean' ? (value ? 'yes' : 'no') : Number.isInteger(value) ? fmt.int(value) : Math.abs(value) < 10 ? value.toFixed(3) : fmt.money(value)
+const featureValue = (value: number | boolean | null) =>
+  value === null ? 'missing' : typeof value === 'boolean' ? (value ? 'yes' : 'no') : Number.isInteger(value) ? fmt.int(value) : Math.abs(value) < 10 ? value.toFixed(3) : fmt.money(value)
 
 // A waterfall: starting from the model's average output, each feature moves
 // the running total right (toward fraud) or left (away), ending at this
 // transaction's score. Largest effects first; the rest are grouped.
-export function ShapWaterfall({ explanation }: { explanation: Explanation }) {
+export function ShapWaterfall({ explanation, source = 'averaged over the ensemble' }: { explanation: Explanation; source?: string }) {
   const [hover, setHover] = useState<number | null>(null)
   const sorted = [...explanation.contributions].sort((a, b) => Math.abs(b.shap_value) - Math.abs(a.shap_value))
   const shown = sorted.slice(0, MAX_ROWS)
@@ -41,7 +41,7 @@ export function ShapWaterfall({ explanation }: { explanation: Explanation }) {
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <Legend items={[{ label: 'Pushes toward fraud', color: TOWARD }, { label: 'Pushes away from fraud', color: AWAY }]} />
-        <span className="text-xs text-muted">Contributions in {unit} (SHAP), averaged over the ensemble</span>
+        <span className="text-xs text-muted">Contributions in {unit} (SHAP), {source}</span>
       </div>
       <div className="space-y-1" role="table" aria-label="Feature contributions">
         <div className="grid grid-cols-[minmax(0,15rem)_1fr_4.5rem] items-center gap-3 text-xs text-muted">
