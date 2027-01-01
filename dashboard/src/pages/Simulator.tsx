@@ -6,12 +6,14 @@ import { Async, Legend, Note, PageHeader } from '@/components/common'
 import { Button, Card, CardBody, CardHeader, Dialog, Slider, Textarea } from '@/components/ui'
 import { api, type SimulatorData } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { raiseToCap } from '@/lib/exactCosts'
 import { CostModel, LOG_MIN, toPosition, toThreshold, type Outcome } from '@/lib/simulator'
 import { useToast } from '@/lib/toast'
 import { cn, fmt } from '@/lib/utils'
 
 type Split = 'eval_2' | 'held_out'
 const SPLIT_LABEL: Record<Split, string> = { eval_2: 'eval_2 (days 11–13)', held_out: 'Held-out (days 14–16)' }
+const NO_CAP = 0.1 // the slider's right end: no cap
 const logTick = (position: number) => (position >= 0 ? '1' : `1e${Math.round(position)}`)
 
 function Control({ label, value, hint, children }: { label: string; value: string; hint: string; children: React.ReactNode }) {
@@ -52,14 +54,19 @@ function Workbench({ data, split }: { data: SimulatorData; split: Split }) {
   const [block, setBlock] = useState(deployed.t_block)
   const [costBlock, setCostBlock] = useState(deployed.cost_false_block)
   const [costReview, setCostReview] = useState(deployed.cost_review)
+  const [cap, setCap] = useState(NO_CAP)
   const [proposing, setProposing] = useState(false)
   const [rationale, setRationale] = useState('')
 
-  const reset = () => { setReview(toPosition(deployed.t_review)); setBlock(deployed.t_block); setCostBlock(deployed.cost_false_block); setCostReview(deployed.cost_review) }
+  const reset = () => { setReview(toPosition(deployed.t_review)); setBlock(deployed.t_block); setCostBlock(deployed.cost_false_block); setCostReview(deployed.cost_review); setCap(NO_CAP) }
   useEffect(reset, [data]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tReview = toThreshold(review)
-  const tBlock = Math.max(block, tReview)
+  const tBlock = Math.max(block, toThreshold(review))
+  // The review cap counts transactions sent to review, as a share of all of them.
+  const fits = (position: number) => cap >= NO_CAP || model.outcome(toThreshold(position), tBlock, costBlock, costReview).reviewWorkload / data.n_rows <= cap
+  const effective = raiseToCap(review, toPosition(tBlock), fits)
+  const capped = effective > review + 1e-9
+  const tReview = toThreshold(effective)
   const now: Outcome = useMemo(() => model.outcome(tReview, tBlock, costBlock, costReview), [model, tReview, tBlock, costBlock, costReview])
   const base: Outcome = useMemo(() => model.outcome(deployed.t_review, deployed.t_block, costBlock, costReview), [model, deployed, costBlock, costReview])
 
@@ -74,7 +81,7 @@ function Workbench({ data, split }: { data: SimulatorData; split: Split }) {
   }, [model, tBlock, costBlock, costReview])
   const cheapest = curve.reduce((best, p) => (p.cost < best.cost ? p : best), curve[0])
   const deployedPosition = toPosition(deployed.t_review)
-  const changed = Math.abs(review - deployedPosition) > 1e-9 || Math.abs(block - deployed.t_block) > 1e-9
+  const changed = Math.abs(effective - deployedPosition) > 1e-9 || Math.abs(block - deployed.t_block) > 1e-9
 
   const propose = useMutation({
     mutationFn: () => api.propose({
@@ -90,11 +97,15 @@ function Workbench({ data, split }: { data: SimulatorData; split: Split }) {
       <Card className="self-start">
         <CardHeader title="Settings" action={<Button size="sm" variant="ghost" onClick={reset}><RotateCcw className="h-3.5 w-3.5" />Reset</Button>} />
         <CardBody className="space-y-5">
-          <Control label="Review threshold" value={fmt.threshold(tReview)} hint="Below this a transaction is allowed. Logarithmic scale.">
+          <Control label="Review threshold" value={fmt.threshold(toThreshold(review))} hint="Below this a transaction is allowed. Logarithmic scale.">
             <Slider aria-label="Review threshold" min={LOG_MIN} max={0} step={0.01} value={[review]} onValueChange={([v]) => setReview(v)} />
           </Control>
           <Control label="Block threshold" value={tBlock.toFixed(3)} hint="At or above this a transaction is blocked automatically.">
             <Slider aria-label="Block threshold" min={0.05} max={1} step={0.005} value={[block]} onValueChange={([v]) => setBlock(v)} />
+          </Control>
+          <Control label="Review cap" value={cap >= NO_CAP ? 'none' : fmt.pct(cap, 2)}
+            hint={capped ? `Applied: review threshold raised to ${fmt.threshold(tReview)}.` : 'Most transactions the team can review, as a share of all. Right end: no cap.'}>
+            <Slider aria-label="Review cap" min={0.001} max={NO_CAP} step={0.001} value={[cap]} onValueChange={([v]) => setCap(v)} />
           </Control>
           <div className="border-t pt-4">
             <div className="mb-3 text-xs font-medium tracking-wide text-muted uppercase">Cost assumptions</div>
@@ -157,8 +168,8 @@ function Workbench({ data, split }: { data: SimulatorData; split: Split }) {
                     label={{ value: 'Deployed', position: 'top', fontSize: 11 }} />
                   <Line dataKey="cost" name="Total cost" type="stepAfter" stroke="var(--series-1)" strokeWidth={2} dot={false} isAnimationActive={false} />
                   <ReferenceDot x={cheapest.position} y={cheapest.cost} r={4} fill="var(--surface)" stroke="var(--series-1)" strokeWidth={2}
-                    label={{ value: 'Cheapest', position: 'bottom', fontSize: 11 }} />
-                  <ReferenceDot x={review} y={Math.max(now.totalCost, 1)} r={6} fill="var(--text)" stroke="var(--surface)" strokeWidth={2}
+                    label={{ value: 'Cheapest', position: 'left', fontSize: 11 }} />
+                  <ReferenceDot x={effective} y={Math.max(now.totalCost, 1)} r={6} fill="var(--text)" stroke="var(--surface)" strokeWidth={2}
                     label={{ value: 'Your setting', position: 'top', fontSize: 11 }} />
                 </LineChart>
               </ResponsiveContainer>
