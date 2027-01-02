@@ -53,7 +53,7 @@ CHECK_EVERY_SECONDS = 300
 LOCK_KEY = 4_271_903          # any fixed number; names the PostgreSQL lock
 
 _lock = threading.Lock()
-_checked_at = 0.0
+_checked_at = 0.0          # 0 = not checked yet
 
 
 def refuse_in_demo(what: str):
@@ -123,7 +123,7 @@ def reset_demo_if_due(db: Session = Depends(get_db)):
     global _checked_at
     if not get_service_settings().demo_mode:
         return
-    if time.monotonic() - _checked_at < CHECK_EVERY_SECONDS:
+    if _checked_at and time.monotonic() - _checked_at < CHECK_EVERY_SECONDS:
         return
     _checked_at = time.monotonic()
     reset_if_due(db)
